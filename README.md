@@ -8,7 +8,7 @@ Drop in the spreadsheet your deal is already written in. It becomes a Stellar co
 
 1. Pull the bar, or type an amount.
 2. Press **Make it pay**. The sheet goes on Stellar testnet as its own contract.
-3. Press **Pay**. Play dollars reach the contract and leave for each person in the same transaction.
+3. Press **Pay**. Play dollars reach the contract and leave for each person in the same transaction. Pull further and pay again to see the deal bend.
 
 Or open [a sheet that is already live](https://greenbar-pays.pages.dev/#CDDZBVJEEARKW7Y5CLKFLIS3DKCPZ3UUHT6FZUGGGCCLSGDCTXOYJI6S), or press **Yours** and pick an `.xlsx`.
 

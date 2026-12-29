@@ -1,8 +1,8 @@
 /** The deal as green bars: each person is a stripe, as wide as their share. */
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { Deal } from "../deal.ts";
+import { toDollars, type Deal } from "../deal.ts";
 import { money, shortMoney } from "../format.ts";
-import { amount, book, busy, deal, focusPerson, live, received, selected, setAmount } from "../state.ts";
+import { amount, book, busy, deal, focusPerson, live, received, selected, setAmount, values } from "../state.ts";
 
 interface Band {
   name: string;
@@ -11,7 +11,10 @@ interface Band {
   label: { x: number; y: number; height: number } | null;
 }
 
-const LONGEST_NAME = 0.62; // width of a letter against its height
+/** Width of a letter against its height. */
+const LETTER = 0.62;
+/** Size of a sum against the name before it. */
+const SUM = 0.62;
 
 export function Stripes() {
   const box = useRef<HTMLDivElement>(null);
@@ -31,6 +34,14 @@ export function Stripes() {
   const top = shape?.amounts.at(-1) ?? 1;
   const x = (n: number) => (n / top) * width;
   const here = x(amount.value);
+
+  const share = (name: string) =>
+    book.value.payouts
+      .filter((p) => p.to === name)
+      .reduce((sum, { cell }) => {
+        const value = values.value.get(cell);
+        return value?.kind === "number" ? sum + toDollars(value.n) : sum;
+      }, 0);
 
   const pull = (e: PointerEvent) => {
     if (busy.value || !(e.buttons & 1)) return;
@@ -73,18 +84,19 @@ export function Stripes() {
                 onClick={() => (selected.value = book.value.payouts.find((p) => p.to === band.name)!.cell)}
               />
             ))}
+            {bands.map((band, i) => band.label && (
+              <text
+                key={band.name}
+                x={band.label.x}
+                y={band.label.y}
+                font-size={band.label.height}
+                class={`name ${i % 2 ? "even" : "odd"} ${dim(band.name)}`}
+              >
+                {band.name}
+                <tspan dx={band.label.height * 0.35} font-size={band.label.height * SUM}>{money(share(band.name))}</tspan>
+              </text>
+            ))}
           </g>
-        ))}
-        {bands.map((band, i) => band.label && (
-          <text
-            key={band.name}
-            x={band.label.x}
-            y={band.label.y}
-            font-size={band.label.height}
-            class={`name ${i % 2 ? "even" : "odd"} ${dim(band.name)}`}
-          >
-            {band.name}
-          </text>
         ))}
         {shape?.troubles.map((t) => (
           <line key={t.kind + t.who} x1={x(t.at)} x2={x(t.at)} y1={0} y2={height} class="trouble-line" />
@@ -131,15 +143,16 @@ function layOut(deal: Deal, width: number, height: number): Band[] {
     const line = (edge: number[], order: number[]) => order.map((i) => `${px(i).toFixed(1)},${(edge[i] * height).toFixed(1)}`).join("L");
     const forward = amounts.map((_, i) => i);
     const path = `M${line(upper, forward)}L${line([...floor], [...forward].reverse())}Z`;
-    return { name, path, label: placeName(name, upper, floor, width, height) };
+    return { name, path, label: placeName(name, money(shares[p][last]), upper, floor, width, height) };
   });
 }
 
-/** Finds the biggest size at which a name fits inside its stripe. */
-function placeName(name: string, upper: number[], lower: number[], width: number, height: number): Band["label"] {
+/** Finds the biggest size at which a name and its largest sum fit inside the stripe. */
+function placeName(name: string, sum: string, upper: number[], lower: number[], width: number, height: number): Band["label"] {
   const last = upper.length - 1;
   for (let size = 30; size >= 11; size -= 1) {
-    const span = Math.ceil(((name.length * size * LONGEST_NAME + 24) / width) * last);
+    const letters = name.length + (sum.length + 1) * SUM;
+    const span = Math.ceil(((letters * size * LETTER + 24) / width) * last);
     let best: { x: number; y: number; room: number } | null = null;
     for (let i = 0; i + span <= last; i += 2) {
       const [top, bottom] = [Math.max(...upper.slice(i, i + span + 1)), Math.min(...lower.slice(i, i + span + 1))];

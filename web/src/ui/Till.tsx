@@ -2,7 +2,7 @@
 import type { Trouble } from "../deal.ts";
 import { money, shortAddress, shortMoney } from "../format.ts";
 import {
-  amount, askEveryone, book, built, busy, changed, deal, likeExcel, live, pay, payments, problem, publish, received,
+  addMoney, amount, askEveryone, book, built, busy, changed, deal, likeExcel, live, pay, payments, problem, publish, received,
   setAmount, undo, votes,
 } from "../state.ts";
 import { saveFile } from "../start.ts";
@@ -58,7 +58,7 @@ export function Till() {
 
 /** The one thing to do next. */
 function Main() {
-  if (busy.value) return <button class="main" disabled><Busy /></button>;
+  if (busy.value) return <button class="main" disabled><Dots label={busy.value} /></button>;
   if (!live.value) {
     // A falling share is a warning; the other troubles would stop the sheet from paying.
     const stuck = deal.value?.troubles.some((t) => t.kind !== "falls");
@@ -77,7 +77,8 @@ function Main() {
     );
   }
   const more = amount.value - received.value;
-  return <button class="main" disabled={more <= 0} onClick={pay}>{more > 0 ? `Pay ${money(more)}` : "Paid"}</button>;
+  if (more <= 0) return <button class="main again" onClick={addMoney}>Add money</button>;
+  return <button class="main" onClick={pay}>Pay {money(more)}</button>;
 }
 
 function LikeExcel({ same, formulas, frozen }: { same: number; formulas: number; frozen: number }) {
@@ -89,8 +90,8 @@ function LikeExcel({ same, formulas, frozen }: { same: number; formulas: number;
   );
 }
 
-function Busy() {
-  return <span class="busy">{busy.value}<i /><i /><i /></span>;
+export function Dots({ label }: { label?: string | null }) {
+  return <span class="busy">{label}<i /><i /><i /></span>;
 }
 
 function Verdict() {

@@ -27,7 +27,8 @@ export interface Payment {
   amount: number;
   /** Dollars each person was sent. */
   sent: Map<string, number>;
-  instructions?: number;
+  /** The sheet it was paid by. */
+  book: Book;
 }
 
 /** Stands for the publisher until their address is known. */
@@ -54,6 +55,8 @@ export const selected = signal<Pos | null>(first.look);
 export const focusPerson = signal<string | null>(null);
 export const busy = signal<string | null>(null);
 export const problem = signal<string | null>(null);
+/** Whether there is a sheet to show yet: a shared link takes a second to read. */
+export const ready = signal(false);
 export const payments = signal<Payment[]>([]);
 /** How an opened workbook compares with the answers Excel saved in it. */
 export const likeExcel = signal<{ same: number; formulas: number; frozen: number } | null>(null);
@@ -125,6 +128,11 @@ export function setAmount(n: number): void {
   const wanted = Math.max(received.value, Math.min(1e10, Math.round(n * 100) / 100 || 0));
   if (wanted > reach.value) reachWanted.value = nice(wanted * 1.2);
   amount.value = wanted;
+}
+
+/** Pulls the slider on by about a tenth of the drawing. */
+export function addMoney(): void {
+  setAmount(received.value + nice(reach.value / 10));
 }
 
 export function openSample(id: string): void {
@@ -320,7 +328,7 @@ export function pay(): Promise<void> {
     const state = await chain.readState(sheet.address);
     batch(() => {
       live.value = { ...sheet, state };
-      payments.value = [{ hash: receipt.hash, amount: more, sent, instructions: receipt.instructions }, ...payments.value];
+      payments.value = [{ hash: receipt.hash, amount: more, sent, book: sheet.book }, ...payments.value];
       amount.value = Number(state.received) / 10 ** state.decimals;
     });
   }) as Promise<void>;
@@ -347,6 +355,7 @@ async function load(address: string): Promise<void> {
     addresses.value = known;
     payments.value = kept;
     live.value = { address, state, book: current, proposal: next };
+    selected.value ??= book.value.payouts[0].cell;
   });
   history.replaceState(null, "", `#${address}`);
 }

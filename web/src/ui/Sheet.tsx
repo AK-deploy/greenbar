@@ -96,7 +96,7 @@ interface CellProps {
 function Sent({ to }: { to: string }) {
   const [last] = payments.value;
   const got = last?.sent.get(to);
-  return got && !changed.value ? <ins key={last.hash}>+{dollars(got)}</ins> : null;
+  return got && last.book === book.value ? <ins key={last.hash}>+{dollars(got)}</ins> : null;
 }
 
 function Cell({ at, payee, money, step, most, over }: CellProps) {
