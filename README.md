@@ -4,13 +4,13 @@ Drop in the spreadsheet your deal is already written in. It becomes a Stellar co
 
 ![A film's deal: the bars show who has what share of the money as it comes in, and the sheet below holds the formulas](docs/page.png)
 
-**Try it:** LIVE_URL — no wallet or sign-up, about a minute.
+**Try it:** https://greenbar-pays.pages.dev — no wallet or sign-up, about a minute.
 
 1. Pull the bar, or type an amount.
 2. Press **Make it pay**. The sheet goes on Stellar testnet as its own contract.
 3. Press **Pay**. Play dollars reach the contract and leave for each person in the same transaction.
 
-Or open [a sheet that is already live](LIVE_URL/#CBJ2WF2PNTABK4CUW4H3D4AZKCUZGRIAX276WGSNDAJHBGFB52P4R5SL), or press **Yours** and pick an `.xlsx`.
+Or open [a sheet that is already live](https://greenbar-pays.pages.dev/#CBJ2WF2PNTABK4CUW4H3D4AZKCUZGRIAX276WGSNDAJHBGFB52P4R5SL), or press **Yours** and pick an `.xlsx`.
 
 ## Who it is for
 
