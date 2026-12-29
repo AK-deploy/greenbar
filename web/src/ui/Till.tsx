@@ -20,7 +20,7 @@ export function Till() {
           class="amount"
           inputMode="decimal"
           value={money(amount.value)}
-          size={Math.max(6, money(amount.value).length)}
+          style={{ "--letters": Math.max(10, money(amount.value).length) }}
           onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => {
             setAmount(Number(e.currentTarget.value.replace(/[^\d.]/g, "")));

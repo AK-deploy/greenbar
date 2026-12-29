@@ -73,7 +73,8 @@ main { display: grid; grid-template-columns: 330px minmax(0, 1fr); }
   padding: 0;
   border: 0;
   background: none;
-  font: 750 52px/1.1 var(--words);
+  /* Long sums get smaller letters, so the last digit always shows. */
+  font: 750 calc(520px / var(--letters)) / 58px var(--words);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.045em;
 }
@@ -219,7 +220,6 @@ tbody th.paid::after { background: var(--green); }
   header nav button { padding: 10px 12px; }
   main { grid-template-columns: minmax(0, 1fr); }
   .till { padding: 12px 16px 20px; }
-  .amount { font-size: 46px; }
   .news { order: 0; max-height: none; padding: 0 16px 18px; }
   .stripes { height: 300px; margin: 30px 16px 40px; }
   .line { flex-wrap: wrap; height: auto; min-height: 46px; padding: 8px 16px; }
