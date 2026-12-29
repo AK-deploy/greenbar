@@ -1,0 +1,8 @@
+{
+  "name": "greenbar",
+  "private": true,
+  "scripts": {
+    "start": "npm --prefix web install --no-fund --no-audit && npm --prefix web run dev -- --open",
+    "test": "cargo test --workspace && npm --prefix web install --no-fund --no-audit && npm --prefix web test"
+  }
+}

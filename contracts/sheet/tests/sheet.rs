@@ -1,7 +1,5 @@
 use greenbar_engine::{cell, num::ONE};
-use greenbar_sheet::{
-    CellValue, Error, GreenbarSheet, GreenbarSheetClient, Payout, Sheet,
-};
+use greenbar_sheet::{CellValue, Error, GreenbarSheet, GreenbarSheetClient, Payout, Sheet};
 use soroban_sdk::testutils::{Address as _, Ledger};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::{map, vec, Address, Env, Map, String, Vec};
@@ -21,7 +19,10 @@ fn sheet(env: &Env, tsv: &str, money_in: &str, payouts: &[(&str, &Address)]) -> 
     }
     let mut lines = Vec::new(env);
     for (cell, to) in payouts {
-        lines.push_back(Payout { to: (*to).clone(), cell: at(cell) });
+        lines.push_back(Payout {
+            to: (*to).clone(),
+            cell: at(cell),
+        });
     }
     Sheet {
         cells,
@@ -68,11 +69,25 @@ impl World {
 fn a_film_pays_everyone_in_order() {
     let w = World::new();
     let p: std::vec::Vec<Address> = (0..8).map(|_| w.person()).collect();
-    let [agent, sales, bank, investors, crew, director, actor, producer] = &p[..] else { panic!() };
-    let film = sheet(&w.env, FILM, "B3", &[
-        ("E6", agent), ("E7", sales), ("E8", bank), ("E9", investors), ("E10", crew),
-        ("E13", investors), ("E14", director), ("E15", actor), ("E16", producer),
-    ]);
+    let [agent, sales, bank, investors, crew, director, actor, producer] = &p[..] else {
+        panic!()
+    };
+    let film = sheet(
+        &w.env,
+        FILM,
+        "B3",
+        &[
+            ("E6", agent),
+            ("E7", sales),
+            ("E8", bank),
+            ("E9", investors),
+            ("E10", crew),
+            ("E13", investors),
+            ("E14", director),
+            ("E15", actor),
+            ("E16", producer),
+        ],
+    );
     let c = w.open(&film);
 
     // $250,000: the agents take their cut, the bank gets the rest, nobody else is reached.
@@ -97,7 +112,10 @@ fn a_film_pays_everyone_in_order() {
     // Nothing new came in, so nothing goes out.
     assert!(c.settle().is_empty());
     assert_eq!(c.state().received, 3_000_000 * DOLLAR);
-    assert_eq!(c.values(&(3_000_000 * DOLLAR)).get(at("E12")), Some(CellValue::Number(1_282_500 * ONE)));
+    assert_eq!(
+        c.values(&(3_000_000 * DOLLAR)).get(at("E12")),
+        Some(CellValue::Number(1_282_500 * ONE))
+    );
     assert_eq!(c.sheet(), film);
 }
 
@@ -105,10 +123,18 @@ fn a_film_pays_everyone_in_order() {
 fn fractions_are_never_overpaid() {
     let w = World::new();
     let (a, b, c) = (w.person(), w.person(), w.person());
-    let s = sheet(&w.env, "A1\t0\nB1\t=A1/3\nB2\t=A1/3\nB3\t=A1/3", "A1", &[("B1", &a), ("B2", &b), ("B3", &c)]);
+    let s = sheet(
+        &w.env,
+        "A1\t0\nB1\t=A1/3\nB2\t=A1/3\nB3\t=A1/3",
+        "A1",
+        &[("B1", &a), ("B2", &b), ("B3", &c)],
+    );
     let s = w.open(&s);
     s.pay(&w.payer, &10);
-    assert_eq!((w.has(&a), w.has(&b), w.has(&c), w.has(&s.address)), (3, 3, 3, 1));
+    assert_eq!(
+        (w.has(&a), w.has(&b), w.has(&c), w.has(&s.address)),
+        (3, 3, 3, 1)
+    );
     // The leftover unit is still counted and goes out once it can be shared.
     s.pay(&w.payer, &2);
     assert_eq!((w.has(&a), w.has(&s.address)), (4, 0));
@@ -118,7 +144,12 @@ fn fractions_are_never_overpaid() {
 fn a_sheet_that_pays_too_much_is_stopped() {
     let w = World::new();
     let a = w.person();
-    let s = w.open(&sheet(&w.env, "A1\t0\nB1\t=IF(A1>50,A1*2,A1)", "A1", &[("B1", &a)]));
+    let s = w.open(&sheet(
+        &w.env,
+        "A1\t0\nB1\t=IF(A1>50,A1*2,A1)",
+        "A1",
+        &[("B1", &a)],
+    ));
     s.pay(&w.payer, &(50 * DOLLAR));
     assert_eq!(s.try_pay(&w.payer, &DOLLAR), Err(Ok(Error::PaysTooMuch)));
     assert_eq!(w.has(&a), 50 * DOLLAR);
@@ -142,7 +173,12 @@ fn a_shortfall_follows_the_order_of_the_sheet() {
     let (first, second, third) = (w.person(), w.person(), w.person());
     // Past 100 the third person's share drops from 50 to 10 and the others gain.
     let tsv = "A1\t0\nA2\t1000000000\nB1\t=A1*IF(A1>100/10^7,45%,25%)\nB2\t=A1*IF(A1>100/10^7,45%,25%)\nB3\t=A1-B1-B2";
-    let s = w.open(&sheet(&w.env, tsv, "A1", &[("B1", &first), ("B2", &second), ("B3", &third)]));
+    let s = w.open(&sheet(
+        &w.env,
+        tsv,
+        "A1",
+        &[("B1", &first), ("B2", &second), ("B3", &third)],
+    ));
     s.pay(&w.payer, &100);
     assert_eq!((w.has(&first), w.has(&second), w.has(&third)), (25, 25, 50));
     // At 120 they should have 54, 54 and 12, but the third has had 50 already.
@@ -150,7 +186,10 @@ fn a_shortfall_follows_the_order_of_the_sheet() {
     assert_eq!((w.has(&first), w.has(&second), w.has(&third)), (45, 25, 50));
     // At 500 everyone is square again: 225, 225 and 50.
     s.pay(&w.payer, &380);
-    assert_eq!((w.has(&first), w.has(&second), w.has(&third)), (225, 225, 50));
+    assert_eq!(
+        (w.has(&first), w.has(&second), w.has(&third)),
+        (225, 225, 50)
+    );
 }
 
 #[test]
@@ -159,14 +198,25 @@ fn one_blocked_person_does_not_hold_up_the_rest() {
     env.mock_all_auths();
     let issuer = Address::generate(&env);
     let asset = env.register_stellar_asset_contract_v2(issuer);
-    asset.issuer().set_flag(soroban_sdk::testutils::IssuerFlags::RevocableFlag);
-    let w = World { payer: Address::generate(&env), token: asset.address(), env };
+    asset
+        .issuer()
+        .set_flag(soroban_sdk::testutils::IssuerFlags::RevocableFlag);
+    let w = World {
+        payer: Address::generate(&env),
+        token: asset.address(),
+        env,
+    };
     let admin = StellarAssetClient::new(&w.env, &w.token);
     admin.mint(&w.payer, &1_000);
     let (a, b) = (w.person(), w.person());
     admin.set_authorized(&a, &false);
 
-    let s = w.open(&sheet(&w.env, "A1\t0\nB1\t=A1/2\nB2\t=A1/2", "A1", &[("B1", &a), ("B2", &b)]));
+    let s = w.open(&sheet(
+        &w.env,
+        "A1\t0\nB1\t=A1/2\nB2\t=A1/2",
+        "A1",
+        &[("B1", &a), ("B2", &b)],
+    ));
     let sent = s.pay(&w.payer, &100);
     assert_eq!(sent, map![&w.env, (b.clone(), 50)]);
     assert_eq!(w.has(&s.address), 50);
@@ -182,8 +232,14 @@ fn only_the_named_person_types_in_a_cell() {
     let mut s = sheet(&w.env, tsv, "A1", &[("B1", &a), ("B2", &b)]);
     s.editors.set(at("A2"), clerk.clone());
     let s = w.open(&s);
-    assert_eq!(s.try_type_in(&a, &at("A2"), &ONE), Err(Ok(Error::NotYourCell)));
-    assert_eq!(s.try_type_in(&clerk, &at("A1"), &ONE), Err(Ok(Error::NotYourCell)));
+    assert_eq!(
+        s.try_type_in(&a, &at("A2"), &ONE),
+        Err(Ok(Error::NotYourCell))
+    );
+    assert_eq!(
+        s.try_type_in(&clerk, &at("A1"), &ONE),
+        Err(Ok(Error::NotYourCell))
+    );
     s.type_in(&clerk, &at("A2"), &(ONE / 10));
     s.pay(&w.payer, &1_000);
     assert_eq!((w.has(&a), w.has(&b)), (100, 900));
@@ -193,12 +249,25 @@ fn only_the_named_person_types_in_a_cell() {
 fn the_formulas_change_only_when_everyone_agrees() {
     let w = World::new();
     let (a, b) = (w.person(), w.person());
-    let half = sheet(&w.env, "A1\t0\nB1\t=A1/2\nB2\t=A1/2", "A1", &[("B1", &a), ("B2", &b)]);
-    let fifth = sheet(&w.env, "A1\t0\nB1\t=A1/5\nB2\t=A1-B1", "A1", &[("B1", &a), ("B2", &b)]);
+    let half = sheet(
+        &w.env,
+        "A1\t0\nB1\t=A1/2\nB2\t=A1/2",
+        "A1",
+        &[("B1", &a), ("B2", &b)],
+    );
+    let fifth = sheet(
+        &w.env,
+        "A1\t0\nB1\t=A1/5\nB2\t=A1-B1",
+        "A1",
+        &[("B1", &a), ("B2", &b)],
+    );
     let s = w.open(&half);
     s.pay(&w.payer, &100);
 
-    assert_eq!(s.try_propose(&w.person(), &fifth), Err(Ok(Error::NotPaidHere)));
+    assert_eq!(
+        s.try_propose(&w.person(), &fifth),
+        Err(Ok(Error::NotPaidHere))
+    );
     let first = s.propose(&b, &fifth);
     assert!(!s.agree(&b, &first), "one person cannot agree twice");
     assert_eq!(s.sheet(), half);
@@ -207,11 +276,29 @@ fn the_formulas_change_only_when_everyone_agrees() {
     let second = s.propose(&b, &fifth);
     assert_eq!(s.try_agree(&a, &first), Err(Ok(Error::NoProposal)));
     assert!(s.agree(&a, &second));
-    assert_eq!((s.sheet(), s.state().version, s.proposal()), (fifth, 2, None));
+    assert_eq!(
+        (s.sheet(), s.state().version, s.proposal()),
+        (fifth, 2, None)
+    );
 
     // History stays: a has had 50 of the 80 this deal gives them by 400.
     s.pay(&w.payer, &300);
     assert_eq!((w.has(&a), w.has(&b)), (80, 320));
+}
+
+#[test]
+fn a_change_that_would_stop_the_payments_is_refused() {
+    let w = World::new();
+    let a = w.person();
+    let s = w.open(&sheet(&w.env, "A1\t0\nB1\t=A1", "A1", &[("B1", &a)]));
+    s.pay(&w.payer, &(100 * DOLLAR));
+    let change = |tsv| s.try_propose(&a, &sheet(&w.env, tsv, "A1", &[("B1", &a)]));
+    // Both are fine on an empty till, and both fail on the hundred already here.
+    let (breaks, doubles) = ("A1\t0\nB1\t=IF(A1>50,1/0,A1)", "A1\t0\nB1\t=A1*2");
+    assert_eq!(change(breaks), Err(Ok(Error::NotAnAmount)));
+    assert_eq!(change(doubles), Err(Ok(Error::PaysTooMuch)));
+    s.pay(&w.payer, &(10 * DOLLAR));
+    assert_eq!((w.has(&a), s.state().version), (110 * DOLLAR, 1));
 }
 
 #[test]
@@ -237,7 +324,11 @@ fn bad_sheets_are_refused_at_the_door() {
         let result = w.env.try_invoke_contract::<(), Error>(
             &w.env.register(door::Door, ()),
             &soroban_sdk::Symbol::new(&w.env, "open"),
-            soroban_sdk::vec![&w.env, soroban_sdk::IntoVal::into_val(&w.token, &w.env), soroban_sdk::IntoVal::into_val(&s, &w.env)],
+            soroban_sdk::vec![
+                &w.env,
+                soroban_sdk::IntoVal::into_val(&w.token, &w.env),
+                soroban_sdk::IntoVal::into_val(&s, &w.env)
+            ],
         );
         assert_eq!(result, Err(Ok(want)), "{tsv}");
     };

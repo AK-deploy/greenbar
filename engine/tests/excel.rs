@@ -6,12 +6,26 @@ const NOW: u64 = 1_798_572_831; // 29 December 2026, 19:33:51 UTC
 
 /// A small table every formula below can read.
 const TABLE: &[(&str, &str)] = &[
-    ("A1", "Tier"), ("B1", "From"), ("C1", "Rate"),
-    ("A2", "Low"), ("B2", "0"), ("C2", "5%"),
-    ("A3", "Mid"), ("B3", "1000"), ("C3", "8%"),
-    ("A4", "High"), ("B4", "5000"), ("C4", "12%"),
-    ("A5", "Top"), ("B5", "20000"), ("C5", "15%"),
-    ("E1", "-7.5"), ("E2", "'12"), ("E3", "TRUE"), ("E4", "2026-01-31"), ("E5", "=1/0"),
+    ("A1", "Tier"),
+    ("B1", "From"),
+    ("C1", "Rate"),
+    ("A2", "Low"),
+    ("B2", "0"),
+    ("C2", "5%"),
+    ("A3", "Mid"),
+    ("B3", "1000"),
+    ("C3", "8%"),
+    ("A4", "High"),
+    ("B4", "5000"),
+    ("C4", "12%"),
+    ("A5", "Top"),
+    ("B5", "20000"),
+    ("C5", "15%"),
+    ("E1", "-7.5"),
+    ("E2", "'12"),
+    ("E3", "TRUE"),
+    ("E4", "2026-01-31"),
+    ("E5", "=1/0"),
 ];
 
 fn at(name: &str) -> u32 {
@@ -179,15 +193,41 @@ answers! { dates:
 #[test]
 fn refuses_what_it_cannot_do() {
     let syntax = |f: &str| assert!(matches!(try_eval(f), Err(Problem::Syntax(_))), "{f}");
-    for f in ["=", "=1+", "=(1", "=1)", "=\"a", "=\"a\"&\"b\"", "={1,A1}", "={1,2;3}", "={1,2", "=ROW(A1:A2)", "=#REF!+1", "=#OOPS", "=A2:", "=A", "=FOO", "=A0"] {
+    for f in [
+        "=",
+        "=1+",
+        "=(1",
+        "=1)",
+        "=\"a",
+        "=\"a\"&\"b\"",
+        "={1,A1}",
+        "={1,2;3}",
+        "={1,2",
+        "=ROW(A1:A2)",
+        "=#REF!+1",
+        "=#OOPS",
+        "=A2:",
+        "=A",
+        "=FOO",
+        "=A0",
+    ] {
         syntax(f);
     }
-    assert_eq!(try_eval("=RAND()"), Err(Problem::UnknownFunction("RAND".into())));
+    assert_eq!(
+        try_eval("=RAND()"),
+        Err(Problem::UnknownFunction("RAND".into()))
+    );
     assert_eq!(try_eval("=ROUND(1)"), Err(Problem::WrongArguments("ROUND")));
-    assert_eq!(try_eval("=Nope!A1"), Err(Problem::UnknownSheet("Nope".into())));
+    assert_eq!(
+        try_eval("=Nope!A1"),
+        Err(Problem::UnknownSheet("Nope".into()))
+    );
     assert_eq!(try_eval("=Z99+1"), Err(Problem::Circular));
     assert_eq!(try_eval("=SUM(A1:ZZ9999)"), Err(Problem::RangeTooLarge));
-    assert_eq!(try_eval(&format!("={}1{}", "(".repeat(60), ")".repeat(60))), Err(Problem::TooDeep));
+    assert_eq!(
+        try_eval(&format!("={}1{}", "(".repeat(60), ")".repeat(60))),
+        Err(Problem::TooDeep)
+    );
 }
 
 #[test]
@@ -198,11 +238,17 @@ fn chains_run_in_order_and_loops_are_refused() {
     assert_eq!(program.run(&[], 0).get(at("A1")), Value::Num(42 * num::ONE));
     // An input replaces a typed number, never a formula's cell by accident.
     assert!(program.is_number(at("C1")) && !program.is_number(at("B1")));
-    assert_eq!(program.run(&[(at("C1"), 0)], 0).get(at("A1")), Value::Num(2 * num::ONE));
+    assert_eq!(
+        program.run(&[(at("C1"), 0)], 0).get(at("A1")),
+        Value::Num(2 * num::ONE)
+    );
     assert_eq!(program.reads(at("A1")), vec![at("B1")]);
 
     let looped = [(at("A1"), "=B1"), (at("B1"), "=C1"), (at("C1"), "=A1")];
-    assert_eq!(compile(&looped, &["S"]).unwrap_err().problem, Problem::Circular);
+    assert_eq!(
+        compile(&looped, &["S"]).unwrap_err().problem,
+        Problem::Circular
+    );
 }
 
 #[test]
@@ -211,15 +257,30 @@ fn sheets_can_read_each_other() {
         let (r, c) = cell::parse_a1(name).unwrap();
         cell::pos(sheet, r, c).unwrap()
     };
-    let cells = [(on(0, "A1"), "='Box office'!B2*2"), (on(1, "B2"), "21"), (on(1, "B3"), "=main!A1")];
+    let cells = [
+        (on(0, "A1"), "='Box office'!B2*2"),
+        (on(1, "B2"), "21"),
+        (on(1, "B3"), "=main!A1"),
+    ];
     let bytes = compile(&cells, &["Main", "Box office"]).unwrap();
     let program = Program::load(&bytes).unwrap();
-    assert_eq!(program.run(&[], 0).get(on(1, "B3")), Value::Num(42 * num::ONE));
+    assert_eq!(
+        program.run(&[], 0).get(on(1, "B3")),
+        Value::Num(42 * num::ONE)
+    );
 }
 
 #[test]
 fn faults_travel() {
-    let bytes = compile(&[(at("A1"), "=1/0"), (at("A2"), "=A1+1"), (at("A3"), "=SUM(A1:A2)")], &["S"]).unwrap();
+    let bytes = compile(
+        &[
+            (at("A1"), "=1/0"),
+            (at("A2"), "=A1+1"),
+            (at("A3"), "=SUM(A1:A2)"),
+        ],
+        &["S"],
+    )
+    .unwrap();
     let program = Program::load(&bytes).unwrap();
     assert_eq!(program.run(&[], 0).get(at("A3")), Value::Fault(Fault::Div0));
 }

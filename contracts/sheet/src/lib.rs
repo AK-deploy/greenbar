@@ -97,9 +97,6 @@ impl GreenbarSheet {
         let received = balance + total(&paid);
 
         let owed = Self::owed(&env, &terms, &Self::inputs(&env), received)?;
-        if owed.values().iter().filter(|n| *n > 0).sum::<i128>() > received {
-            return Err(Error::PaysTooMuch);
-        }
 
         // Someone whose share has fallen keeps what they had, which can leave the
         // till short. The sheet's own order then decides who is paid first, and
@@ -195,6 +192,9 @@ impl GreenbarSheet {
                 inputs.set(cell, value);
             }
         }
+        // A sheet that fails on the money already here would hold up the next payment.
+        let received = Self::received(&env, &terms.token);
+        Self::owed(&env, &terms, &inputs, received)?;
         env.storage().instance().set(&Key::Inputs, &inputs);
         env.storage().instance().set(&Key::Terms, &terms);
         store.set(&Key::Sheet, &sheet);
@@ -217,14 +217,11 @@ impl GreenbarSheet {
 
     pub fn state(env: Env) -> State {
         let terms = Self::terms(&env);
-        let paid = Self::paid(&env);
-        let balance =
-            TokenClient::new(&env, &terms.token).balance(&env.current_contract_address());
         State {
+            received: Self::received(&env, &terms.token),
             token: terms.token,
             decimals: terms.decimals,
-            received: balance + total(&paid),
-            paid,
+            paid: Self::paid(&env),
             inputs: Self::inputs(&env),
             version: terms.version,
         }
@@ -234,7 +231,15 @@ impl GreenbarSheet {
     pub fn values(env: Env, received: i128) -> Result<Map<u32, CellValue>, Error> {
         let terms = Self::terms(&env);
         let inputs = Self::inputs(&env);
-        Run::new(&env, &terms.code, &inputs, terms.money_in, received, terms.decimals)?.values(&env)
+        Run::new(
+            &env,
+            &terms.code,
+            &inputs,
+            terms.money_in,
+            received,
+            terms.decimals,
+        )?
+        .values(&env)
     }
 }
 
@@ -251,14 +256,32 @@ impl GreenbarSheet {
         env.storage().instance().get(&Key::Inputs).unwrap()
     }
 
+    /// What each person should have had by now, if the sheet can afford it.
     fn owed(
         env: &Env,
         terms: &Terms,
         inputs: &Map<u32, i128>,
         received: i128,
     ) -> Result<Map<Address, i128>, Error> {
-        Run::new(env, &terms.code, inputs, terms.money_in, received, terms.decimals)?
-            .owed(env, &terms.payouts, terms.decimals)
+        let run = Run::new(
+            env,
+            &terms.code,
+            inputs,
+            terms.money_in,
+            received,
+            terms.decimals,
+        )?;
+        let owed = run.owed(env, &terms.payouts, terms.decimals)?;
+        if owed.values().iter().filter(|n| *n > 0).sum::<i128>() > received {
+            return Err(Error::PaysTooMuch);
+        }
+        Ok(owed)
+    }
+
+    /// Everything that has ever reached the sheet.
+    fn received(env: &Env, token: &Address) -> i128 {
+        let balance = TokenClient::new(env, token).balance(&env.current_contract_address());
+        balance + total(&Self::paid(env))
     }
 
     fn keep_alive(env: &Env) {

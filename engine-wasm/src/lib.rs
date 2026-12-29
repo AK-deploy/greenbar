@@ -98,7 +98,13 @@ pub unsafe extern "C" fn reads(ptr: *const u8, len: usize) -> *mut u8 {
     let mut r = Input(std::slice::from_raw_parts(ptr, len));
     let pos = r.u32();
     let program = Program::load(r.0).expect("program");
-    give(program.reads(pos).iter().flat_map(|p| p.to_be_bytes()).collect())
+    give(
+        program
+            .reads(pos)
+            .iter()
+            .flat_map(|p| p.to_be_bytes())
+            .collect(),
+    )
 }
 
 fn write(out: &mut Vec<u8>, value: Value) {

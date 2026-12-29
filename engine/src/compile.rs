@@ -135,11 +135,7 @@ fn read_number(text: &str) -> Option<i128> {
         None => (false, text),
     };
     let n = num::parse(text)?;
-    let n = if percent {
-        num::mul_div(n, 1, 100)?
-    } else {
-        n
-    };
+    let n = if percent { num::mul_div(n, 1, 100)? } else { n };
     Some(if negative { -n } else { n })
 }
 
@@ -495,7 +491,9 @@ impl<'a> Parser<'a> {
         // 9.99E+307 is how people write "beyond every number", so it stays that.
         let n = num::parse(text)
             .or_else(|| text.contains(['e', 'E']).then_some(i128::MAX))
-            .ok_or_else(|| Problem::Syntax(format!("{text} is not a number this engine can hold")))?;
+            .ok_or_else(|| {
+                Problem::Syntax(format!("{text} is not a number this engine can hold"))
+            })?;
         self.code.push(op::NUM);
         self.code.extend_from_slice(&n.to_be_bytes());
         Ok(())

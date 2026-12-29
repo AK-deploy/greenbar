@@ -77,9 +77,10 @@ impl<'a> Cells<'_, 'a> {
         args: &[Operand<'a>],
         mut each: impl FnMut(&[Value<'a>]) -> Result<Value<'a>, Fault>,
     ) -> Operand<'a> {
-        let (rows, cols) = args.iter().map(Operand::shape).fold((1, 1), |(r, c), (h, w)| {
-            (r.max(h), c.max(w))
-        });
+        let (rows, cols) = args
+            .iter()
+            .map(Operand::shape)
+            .fold((1, 1), |(r, c), (h, w)| (r.max(h), c.max(w)));
         let mut values = Vec::with_capacity(args.len());
         if (rows, cols) == (1, 1) {
             values.extend(args.iter().map(|a| self.item(a, 0)));

@@ -25,11 +25,12 @@ pub fn parse_col(name: &str) -> Option<u32> {
     if name.is_empty() || name.len() > 2 {
         return None;
     }
-    name.bytes().try_fold(0u32, |col, c| {
-        c.is_ascii_alphabetic()
-            .then(|| col * 26 + (c.to_ascii_uppercase() - b'A') as u32 + 1)
-    })
-    .map(|n| n - 1)
+    name.bytes()
+        .try_fold(0u32, |col, c| {
+            c.is_ascii_alphabetic()
+                .then(|| col * 26 + (c.to_ascii_uppercase() - b'A') as u32 + 1)
+        })
+        .map(|n| n - 1)
 }
 
 /// Reads `B7` as zero-based `(row, column)`.

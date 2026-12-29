@@ -8,8 +8,8 @@ use soroban_sdk::{
 };
 
 const TOKEN: Symbol = symbol_short!("TOKEN");
-/// Ten million, at 7 decimal places.
-const MOST: i128 = 10_000_000_0000000;
+const DOLLAR: i128 = 10_000_000;
+const MOST: i128 = 10_000_000 * DOLLAR;
 
 #[contracterror]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

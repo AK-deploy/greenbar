@@ -25,7 +25,9 @@ pub fn call<'a>(
     let one = |i: usize| args.get(i).map_or(Value::Empty, |a| cells.one(a));
     let table = match func {
         Func::Index => Some(&args[0]),
-        Func::Match | Func::Lookup | Func::XLookup | Func::VLookup | Func::HLookup => Some(&args[1]),
+        Func::Match | Func::Lookup | Func::XLookup | Func::VLookup | Func::HLookup => {
+            Some(&args[1])
+        }
         _ => None,
     };
     if let Some(Operand::One(Value::Fault(f))) = table {
@@ -51,7 +53,11 @@ pub fn call<'a>(
             if k == 0 || k > all.len() {
                 return Err(Fault::Num);
             }
-            let i = if func == Func::Small { k - 1 } else { all.len() - k };
+            let i = if func == Func::Small {
+                k - 1
+            } else {
+                all.len() - k
+            };
             Ok(Value::Num(all[i]).into())
         }
         Func::Rank => {
@@ -114,10 +120,16 @@ pub fn call<'a>(
         })),
         Func::SumIf | Func::AverageIf => {
             let from = args.get(2).unwrap_or(&args[0]);
-            Ok(cells.lift(&args[1..2], |v| gather(cells, func, from, &[(&args[0], v[0])])))
+            Ok(cells.lift(&args[1..2], |v| {
+                gather(cells, func, from, &[(&args[0], v[0])])
+            }))
         }
         Func::CountIfs | Func::SumIfs | Func::AverageIfs | Func::MinIfs | Func::MaxIfs => {
-            let pairs = if func == Func::CountIfs { args } else { &args[1..] };
+            let pairs = if func == Func::CountIfs {
+                args
+            } else {
+                &args[1..]
+            };
             if pairs.len() % 2 == 1 {
                 return Err(Fault::Value);
             }
@@ -214,7 +226,11 @@ pub fn call<'a>(
             if rows != 1 && cols != 1 {
                 return Err(Fault::NA);
             }
-            let find = match if args.len() > 2 { one(2).number()? } else { num::ONE } {
+            let find = match if args.len() > 2 {
+                one(2).number()?
+            } else {
+                num::ONE
+            } {
                 0 => Find::Exact,
                 n if n > 0 => Find::Rising,
                 _ => Find::Falling,
@@ -381,25 +397,21 @@ fn scalar<'a>(func: Func, v: &[Value<'a>], now: u64) -> Answer<'a> {
             (false, _) => Ok(arg(2)),
         },
         Func::Ifs => {
-            for pair in v.chunks_exact(2) {
-                if pair[0].truth()? {
-                    return Ok(pair[1]);
+            for [test, answer] in v.as_chunks().0 {
+                if test.truth()? {
+                    return Ok(*answer);
                 }
             }
             Err(Fault::NA)
         }
         Func::Switch => {
-            let (cases, rest) = (v[1..].chunks_exact(2), (v.len() - 1) % 2);
-            for case in cases {
-                if compare(v[0], case[0])? == Ordering::Equal {
-                    return Ok(case[1]);
+            let (cases, rest) = v[1..].as_chunks::<2>();
+            for [case, answer] in cases {
+                if compare(v[0], *case)? == Ordering::Equal {
+                    return Ok(*answer);
                 }
             }
-            if rest == 1 {
-                Ok(v[v.len() - 1])
-            } else {
-                Err(Fault::NA)
-            }
+            rest.first().copied().ok_or(Fault::NA)
         }
         Func::IfError => Ok(match arg(0) {
             Value::Fault(_) => arg(1),

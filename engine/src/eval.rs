@@ -167,8 +167,8 @@ impl<'a> Program<'a> {
             }
         }
         let mut stack = Vec::new();
-        for step in self.order.chunks_exact(2) {
-            let slot = u16::from_be_bytes([step[0], step[1]]) as usize;
+        for step in self.order.as_chunks().0 {
+            let slot = u16::from_be_bytes(*step) as usize;
             let Some(Held::Formula(code)) = self.slots.get(slot).map(|s| &s.held) else {
                 continue;
             };

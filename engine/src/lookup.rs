@@ -54,7 +54,11 @@ pub fn position<'a>(
                 .or(Some((i, item)));
             continue;
         }
-        let side = if below { Ordering::Less } else { Ordering::Greater };
+        let side = if below {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        };
         if find == Find::Exact || (order != side && order != Ordering::Equal) {
             passed += 1;
             continue;
@@ -150,9 +154,9 @@ impl<'a> Condition<'a> {
         match (value, self.wanted) {
             (Value::Text(t), Value::Text(pattern)) => matches_pattern(t, pattern),
             (Value::Text(t), Value::Empty) => t.is_empty(),
-            (Value::Text(t), Value::Num(_)) => value
-                .number()
-                .is_ok_and(|n| !t.is_empty() && compare(Value::Num(n), self.wanted) == Ok(Ordering::Equal)),
+            (Value::Text(t), Value::Num(_)) => value.number().is_ok_and(|n| {
+                !t.is_empty() && compare(Value::Num(n), self.wanted) == Ok(Ordering::Equal)
+            }),
             (Value::Empty, Value::Empty) => true,
             (Value::Empty, _) | (_, Value::Empty) => false,
             (value, wanted) => compare(value, wanted) == Ok(Ordering::Equal),
