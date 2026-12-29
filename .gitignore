@@ -8,3 +8,4 @@ dist/
 *.log
 notes/
 web/public/*.wasm.map
+test_snapshots/

@@ -23,6 +23,9 @@ use soroban_sdk::{
 const DAY: u32 = 17_280;
 const KEEP_FOR: u32 = 120 * DAY;
 const RENEW_BELOW: u32 = 90 * DAY;
+/// The network allows 16 KB of events in a transaction, and every payment
+/// writes one of about 300 bytes. The next settlement pays whoever is left.
+const PAID_AT_ONCE: u32 = 30;
 
 #[contracttype]
 enum Key {
@@ -87,7 +90,8 @@ impl GreenbarSheet {
     }
 
     /// Pays everyone what the sheet says they are still owed. Anyone may call it.
-    /// Returns what each person was just paid.
+    /// Returns what each person was just paid. If that is 30 people, there may be
+    /// more to pay, and calling it again carries on down the sheet.
     pub fn settle(env: Env) -> Result<Map<Address, i128>, Error> {
         let terms = Self::terms(&env);
         let mut paid = Self::paid(&env);
@@ -104,19 +108,20 @@ impl GreenbarSheet {
         let mut left = balance;
         let mut sent = Map::new(&env);
         for to in terms.payouts.iter().map(|line| line.to) {
+            if sent.len() == PAID_AT_ONCE {
+                break;
+            }
             let had = paid.get(to.clone()).unwrap_or(0);
             let amount = (owed.get(to.clone()).unwrap_or(0) - had).min(left);
             if amount <= 0 || sent.contains_key(to.clone()) {
                 continue;
             }
-            // One closed account must not hold up everybody else's money.
+            // One closed account must not hold up everybody else's money. Its
+            // share stays here, and the next settlement tries again.
             if let Ok(Ok(())) = token.try_transfer(&here, &to, &amount) {
                 left -= amount;
                 paid.set(to.clone(), had + amount);
-                sent.set(to.clone(), amount);
-                Paid { to, amount }.publish(&env);
-            } else {
-                Held { to, amount }.publish(&env);
+                sent.set(to, amount);
             }
         }
         env.storage().instance().set(&Key::Paid, &paid);

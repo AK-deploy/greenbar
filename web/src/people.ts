@@ -8,18 +8,25 @@ export const playDollars = new Asset(code, issuer);
 
 const KEYS = "greenbar:people";
 
-/** Opens an account for each name, able to hold play dollars, in one transaction. */
+/** A transaction carries at most 20 signatures, and the payer's is one of them. */
+const AT_ONCE = 19;
+
+/** Opens accounts able to hold play dollars. */
+export async function fund(signer: Signer, keys: Keypair[]): Promise<void> {
+  for (let i = 0; i < keys.length; i += AT_ONCE) {
+    const some = keys.slice(i, i + AT_ONCE);
+    const operations = some.flatMap((key) => [
+      Operation.createAccount({ destination: key.publicKey(), startingBalance: "3" }),
+      Operation.changeTrust({ asset: playDollars, source: key.publicKey() }),
+    ]);
+    await send(signer, operations, some);
+  }
+}
+
+/** Opens an account for each name and keeps the keys in this browser. */
 export async function openAccounts(signer: Signer, names: string[]): Promise<Map<string, string>> {
   const keys = new Map(names.map((name) => [name, Keypair.random()]));
-  if (!keys.size) return new Map();
-  await send(
-    signer,
-    [...keys.values()].flatMap((key) => [
-      Operation.createAccount({ destination: key.publicKey(), startingBalance: "5" }),
-      Operation.changeTrust({ asset: playDollars, source: key.publicKey() }),
-    ]),
-    [...keys.values()],
-  );
+  await fund(signer, [...keys.values()]);
   const saved = JSON.parse(localStorage.getItem(KEYS) ?? "{}");
   for (const key of keys.values()) saved[key.publicKey()] = key.secret();
   localStorage.setItem(KEYS, JSON.stringify(saved));

@@ -226,6 +226,20 @@ export function pay(signer: Signer, sheet: string, amount: bigint): Promise<Rece
   return send(signer, [call(sheet, sheetSpec, "pay", { from: signer.address, amount })]);
 }
 
+/** A sheet pays this many people in one transaction, and the rest in the next. */
+export const PAID_AT_ONCE = 30;
+
+/** Carries on paying a long list until nobody is left. */
+export async function settleRest(signer: Signer, sheet: string, first: Receipt): Promise<Map<string, bigint>> {
+  const all = sentBy(first);
+  for (let last = all.size; last === PAID_AT_ONCE; ) {
+    const more = sentBy(await settle(signer, sheet));
+    for (const [who, n] of more) all.set(who, (all.get(who) ?? 0n) + n);
+    last = more.size;
+  }
+  return all;
+}
+
 export function settle(signer: Signer, sheet: string): Promise<Receipt> {
   return send(signer, [call(sheet, sheetSpec, "settle", {})]);
 }

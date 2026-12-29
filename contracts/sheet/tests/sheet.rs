@@ -51,6 +51,19 @@ impl World {
         World { env, token, payer }
     }
 
+    /// Dollars whose issuer can block an account.
+    fn revocable() -> Self {
+        let env = Env::default();
+        env.mock_all_auths();
+        let asset = env.register_stellar_asset_contract_v2(Address::generate(&env));
+        asset
+            .issuer()
+            .set_flag(soroban_sdk::testutils::IssuerFlags::RevocableFlag);
+        let (token, payer) = (asset.address(), Address::generate(&env));
+        StellarAssetClient::new(&env, &token).mint(&payer, &1_000);
+        World { env, token, payer }
+    }
+
     fn person(&self) -> Address {
         Address::generate(&self.env)
     }
@@ -192,22 +205,46 @@ fn a_shortfall_follows_the_order_of_the_sheet() {
     );
 }
 
+/// A sheet that splits the money evenly between many people.
+fn even_split(w: &World, count: usize) -> (std::vec::Vec<Address>, GreenbarSheetClient<'_>) {
+    // The host's test budget is for small calls; testnet runs show the real cost.
+    w.env.cost_estimate().budget().reset_unlimited();
+    let people: std::vec::Vec<Address> = (0..count).map(|_| w.person()).collect();
+    let cells: std::vec::Vec<_> = (1..=count).map(|i| format!("B{i}")).collect();
+    let mut tsv = std::string::String::from("A1\t0");
+    for cell in &cells {
+        tsv += &format!("\n{cell}\t=A1/{count}");
+    }
+    let pays: std::vec::Vec<_> = cells.iter().map(|c| c.as_str()).zip(&people).collect();
+    let s = w.open(&sheet(&w.env, &tsv, "A1", &pays));
+    (people, s)
+}
+
+#[test]
+fn a_crowd_is_paid_in_turns() {
+    let w = World::new();
+    let (people, s) = even_split(&w, 70);
+    let first = s.pay(&w.payer, &700).len();
+    let rest = [(); 3].map(|()| s.settle().len());
+    assert_eq!((first, rest), (30, [30, 10, 0]));
+    assert!(people.iter().all(|p| w.has(p) == 10));
+}
+
+#[test]
+fn a_crowd_of_blocked_people_does_not_hide_the_last_one() {
+    let w = World::revocable();
+    let (people, s) = even_split(&w, 41);
+    for blocked in &people[..40] {
+        StellarAssetClient::new(&w.env, &w.token).set_authorized(blocked, &false);
+    }
+    let sent = s.pay(&w.payer, &410);
+    assert_eq!(sent, map![&w.env, (people[40].clone(), 10)]);
+}
+
 #[test]
 fn one_blocked_person_does_not_hold_up_the_rest() {
-    let env = Env::default();
-    env.mock_all_auths();
-    let issuer = Address::generate(&env);
-    let asset = env.register_stellar_asset_contract_v2(issuer);
-    asset
-        .issuer()
-        .set_flag(soroban_sdk::testutils::IssuerFlags::RevocableFlag);
-    let w = World {
-        payer: Address::generate(&env),
-        token: asset.address(),
-        env,
-    };
+    let w = World::revocable();
     let admin = StellarAssetClient::new(&w.env, &w.token);
-    admin.mint(&w.payer, &1_000);
     let (a, b) = (w.person(), w.person());
     admin.set_authorized(&a, &false);
 

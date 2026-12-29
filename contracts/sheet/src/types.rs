@@ -85,23 +85,6 @@ pub enum Error {
 
 #[contractevent]
 #[derive(Clone, Debug, PartialEq)]
-pub struct Paid {
-    #[topic]
-    pub to: Address,
-    pub amount: i128,
-}
-
-/// A payment that could not be delivered; the next settlement tries again.
-#[contractevent]
-#[derive(Clone, Debug, PartialEq)]
-pub struct Held {
-    #[topic]
-    pub to: Address,
-    pub amount: i128,
-}
-
-#[contractevent]
-#[derive(Clone, Debug, PartialEq)]
 pub struct Typed {
     #[topic]
     pub cell: u32,

@@ -310,10 +310,12 @@ export function pay(): Promise<void> {
     const sheet = live.value!;
     const more = amount.value - received.value;
     const units = BigInt(Math.round(more * 100)) * 10n ** BigInt(sheet.state.decimals - 2);
-    const receipt = await chain.payWithPlayMoney(await signer(), testnet.playMoney, sheet.address, units);
+    const by = await signer();
+    const receipt = await chain.payWithPlayMoney(by, testnet.playMoney, sheet.address, units);
+    const all = await chain.settleRest(by, sheet.address, receipt);
     const names = new Map([...addresses.value].map(([name, address]) => [address, name]));
     const sent = new Map(
-      [...chain.sentBy(receipt)].map(([who, n]) => [names.get(who) ?? who, Number(n) / 10 ** sheet.state.decimals]),
+      [...all].map(([who, n]) => [names.get(who) ?? who, Number(n) / 10 ** sheet.state.decimals]),
     );
     const state = await chain.readState(sheet.address);
     batch(() => {
