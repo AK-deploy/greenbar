@@ -1,7 +1,7 @@
 /** Loads the engine, then whatever the address bar or a dropped file asks for. */
 import { StrKey } from "@stellar/stellar-sdk";
 import { Engine } from "./engine.ts";
-import { engine, live, openAddress, openCells, openSample, problem } from "./state.ts";
+import { book, engine, live, openAddress, openSample, openWorkbook, problem, values } from "./state.ts";
 
 export async function start(): Promise<void> {
   const bytes = await (await fetch("/engine.wasm")).arrayBuffer();
@@ -26,9 +26,19 @@ function follow(): void {
 export async function openFile(file: File): Promise<void> {
   try {
     const { readWorkbook } = await import("./xlsx.ts");
-    const { cells, tabs } = readWorkbook(engine.value!, await file.arrayBuffer());
-    openCells(cells, tabs);
+    openWorkbook(readWorkbook(engine.value!, await file.arrayBuffer()));
   } catch (error) {
     problem.value = error instanceof Error ? error.message : "That file did not open";
   }
+}
+
+/** Hands the sheet back as an Excel file. */
+export async function saveFile(): Promise<void> {
+  const { writeWorkbook } = await import("./xlsx.ts");
+  const bytes = writeWorkbook(book.value.cells, book.value.tabs, values.value);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([bytes as BlobPart]));
+  link.download = `${live.value?.address.slice(0, 8) ?? "greenbar"}.xlsx`;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }

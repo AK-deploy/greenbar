@@ -1,21 +1,24 @@
 /** What is on the page, and everything a person can do to it. */
 import { batch, computed, signal } from "@preact/signals";
-import { labelOf, peopleOf, type Book } from "./book.ts";
+import { isNumber, labelOf, peopleOf, type Book } from "./book.ts";
 import { split, type Pos } from "./cells.ts";
 import * as chain from "./chain.ts";
 import { Trial, fromDollars, nice } from "./deal.ts";
 import { Engine, type Value } from "./engine.ts";
 import testnet from "./generated/testnet.json" with { type: "json" };
 import { guess } from "./guess.ts";
-import { openAccounts } from "./people.ts";
+import { keyOf, openAccounts } from "./people.ts";
 import { samples } from "./samples.ts";
-import { signer } from "./wallet.ts";
+import { signer, wallet } from "./wallet.ts";
+import type { Workbook } from "./xlsx.ts";
 
 export interface Live {
   address: string;
   state: chain.SheetState;
-  /** The transaction that made the sheet, when this page made it. */
-  made?: string;
+  /** The sheet as it stands on the network. */
+  book: Book;
+  /** A change waiting for people to agree. */
+  proposal: { id: number; book: Book; agreed: string[] } | null;
 }
 
 export interface Payment {
@@ -27,11 +30,20 @@ export interface Payment {
   instructions?: number;
 }
 
+/** Stands for the publisher until their address is known. */
+export const ME = "me";
+
 const first = samples[0];
 
 export const engine = signal<Engine | null>(null);
 export const sampleId = signal<string | null>(first.id);
-export const book = signal<Book>({ ...first, tabs: ["Sheet1"], editors: new Map() });
+export const book = signal<Book>({
+  cells: first.cells,
+  moneyIn: first.moneyIn,
+  payouts: first.payouts,
+  tabs: ["Sheet1"],
+  editors: new Map(),
+});
 /** Stellar addresses for the names in the book, as far as they are known. */
 export const addresses = signal<Map<string, string>>(new Map());
 export const live = signal<Live | null>(null);
@@ -43,6 +55,8 @@ export const focusPerson = signal<string | null>(null);
 export const busy = signal<string | null>(null);
 export const problem = signal<string | null>(null);
 export const payments = signal<Payment[]>([]);
+/** How an opened workbook compares with the answers Excel saved in it. */
+export const likeExcel = signal<{ same: number; formulas: number; frozen: number } | null>(null);
 const reachWanted = signal(0);
 
 const now = Math.floor(Date.now() / 1000);
@@ -83,6 +97,30 @@ export const paid = computed(() => {
 
 export const people = computed(() => peopleOf(book.value));
 
+/** Whether the page shows something other than the sheet on the network. */
+export const changed = computed(() => !!live.value && book.value !== live.value.book);
+
+/** People with a say in a change whose keys this browser can use. */
+const voters = computed(() => {
+  const names = live.value ? peopleOf(live.value.book) : [];
+  const said = new Set(live.value?.proposal?.book === book.value ? live.value.proposal.agreed : []);
+  return names
+    .map((name) => addresses.value.get(name)!)
+    .filter((address) => !said.has(address))
+    .flatMap((address) => {
+      const key = keyOf(address);
+      if (key) return [chain.keySigner(key)];
+      return wallet.value?.signer.address === address ? [wallet.value.signer] : [];
+    });
+});
+
+export const votes = computed(() => {
+  const l = live.value;
+  if (!l) return null;
+  const pending = l.proposal?.book === book.value;
+  return { yes: pending ? l.proposal!.agreed.length : 0, all: peopleOf(l.book).length, mine: voters.value.length };
+});
+
 export function setAmount(n: number): void {
   const wanted = Math.max(received.value, Math.min(1e10, Math.round(n * 100) / 100 || 0));
   if (wanted > reach.value) reachWanted.value = nice(wanted * 1.2);
@@ -91,7 +129,8 @@ export function setAmount(n: number): void {
 
 export function openSample(id: string): void {
   const next = samples.find((s) => s.id === id)!;
-  show({ ...next, cells: new Map(next.cells), tabs: ["Sheet1"], editors: new Map() }, next.start);
+  const { cells, moneyIn, payouts, retype } = next;
+  show({ cells, moneyIn, payouts, tabs: ["Sheet1"], editors: new Map(retype.map((at) => [at, ME])) }, next.start);
   sampleId.value = id;
   selected.value = next.look;
 }
@@ -105,6 +144,7 @@ function show(next: Book, start: number): void {
     selected.value = null;
     sampleId.value = null;
     problem.value = null;
+    likeExcel.value = null;
     tab.value = split(next.moneyIn).tab;
     reachWanted.value = 0;
     amount.value = start;
@@ -113,29 +153,63 @@ function show(next: Book, start: number): void {
 }
 
 /** Opens somebody's own spreadsheet and marks the money in it as best it can. */
-export function openCells(cells: Map<Pos, string>, tabs: string[]): void {
+export function openWorkbook({ cells, tabs, same, formulas, frozen }: Workbook): void {
   const result = engine.value!.build(cells, tabs);
   const marked = result.ok ? guess(engine.value!, cells, tabs, result.program) : null;
   show(marked ?? { cells, tabs, moneyIn: cells.keys().next().value ?? 0, payouts: [], editors: new Map() }, 0);
   setAmount(reach.value * 0.6);
+  selected.value = book.value.payouts[0]?.cell ?? null;
+  likeExcel.value = { same, formulas, frozen: frozen.length };
 }
 
-/** Changes a cell. A sheet already on the network becomes a copy first. */
+/** Changes a cell. On a sheet that is live, a number someone may retype goes
+ *  straight to the network; anything else becomes a change to agree on. */
 export function edit(at: Pos, text: string): void {
+  const sheet = live.value;
+  if (sheet && !changed.value && sheet.book.editors.has(at) && isNumber(text)) {
+    void retype(at, text);
+    return;
+  }
   const cells = new Map(book.value.cells);
   if (text === "") cells.delete(at);
   else cells.set(at, text);
   batch(() => {
     book.value = { ...book.value, cells };
-    reachWanted.value = 0;
-    forget();
+    reachWanted.value = live.value ? amount.value : 0;
   });
+}
+
+function retype(at: Pos, text: string): Promise<void> {
+  return work("Saving", async () => {
+    const sheet = live.value!;
+    const cells = new Map(book.value.cells).set(at, text);
+    const result = engine.value!.build(new Map([[at, text]]), book.value.tabs);
+    const value = result.ok ? engine.value!.run(result.program, new Map(), now).get(at) : undefined;
+    if (value?.kind !== "number") throw new Error("Not a number");
+    await chain.typeIn(await signer(), sheet.address, at, value.n);
+    const state = await chain.readState(sheet.address);
+    const next = { ...sheet.book, cells };
+    batch(() => {
+      book.value = next;
+      live.value = { ...sheet, state, book: next };
+    });
+  }) as Promise<void>;
+}
+
+/** Lets a number be retyped later, by whoever puts the sheet on the network. */
+export function toggleEditor(at: Pos): void {
+  const editors = new Map(book.value.editors);
+  if (!editors.delete(at)) editors.set(at, ME);
+  book.value = { ...book.value, editors };
+}
+
+export function undo(): void {
+  if (live.value) book.value = live.value.book;
 }
 
 export function markMoney(at: Pos): void {
   batch(() => {
     book.value = { ...book.value, moneyIn: at, payouts: book.value.payouts.filter((p) => p.cell !== at) };
-    forget();
   });
 }
 
@@ -148,7 +222,6 @@ export function togglePayout(at: Pos): void {
       : [...payouts, { cell: at, to: labelOf(cells, at) ?? `Person ${payouts.length + 1}` }];
   batch(() => {
     book.value = { ...book.value, payouts: next.sort((a, b) => a.cell - b.cell) };
-    forget();
   });
 }
 
@@ -157,14 +230,6 @@ export function setAddress(name: string, address: string): void {
   if (address) next.set(name, address);
   else next.delete(name);
   addresses.value = next;
-}
-
-/** The page no longer shows what is on the network. */
-function forget(): void {
-  if (!live.value) return;
-  live.value = null;
-  payments.value = [];
-  history.pushState(null, "", location.pathname);
 }
 
 async function work<T>(label: string, job: () => Promise<T>): Promise<T | undefined> {
@@ -189,15 +254,48 @@ export function publish(): Promise<void> {
     const missing = people.value.filter((name) => !known.has(name));
     const all = new Map([...known, ...(await openAccounts(by, missing))]);
     busy.value = "Sheet";
-    const { payouts } = book.value;
-    const onChain = { ...book.value, payouts: payouts.map((p) => ({ ...p, to: all.get(p.to)! })) };
-    const made = await chain.publish(by, testnet.sheetHash, testnet.token, onChain);
+    const made = await chain.publish(by, testnet.sheetHash, testnet.token, withAddresses(book.value, all, by.address));
     const state = await chain.readState(made.address);
     batch(() => {
       addresses.value = all;
-      live.value = { address: made.address, state, made: made.hash };
+      live.value = { address: made.address, state, book: book.value, proposal: null };
     });
     history.pushState(null, "", `#${made.address}`);
+  }) as Promise<void>;
+}
+
+/** The same book with people as addresses, as the contract keeps it. */
+function withAddresses(from: Book, known: Map<string, string>, me: string): Book {
+  return {
+    ...from,
+    payouts: from.payouts.map((p) => ({ ...p, to: known.get(p.to)! })),
+    editors: new Map([...from.editors].map(([at, who]) => [at, who === ME ? me : who])),
+  };
+}
+
+/** Asks everyone the sheet pays to accept what is on the page, and says yes for
+ *  each person whose key is here. The last yes puts the change in place. */
+export function askEveryone(): Promise<void> {
+  return work("Asking", async () => {
+    const sheet = live.value!;
+    const [first, ...rest] = voters.value;
+    if (!first) throw new Error("Only people it pays can ask");
+    let id = sheet.proposal?.book === book.value ? sheet.proposal.id : 0;
+    let others = [first, ...rest];
+    if (!id) {
+      const me = (await signer()).address;
+      const known = new Map(addresses.value);
+      const missing = people.value.filter((name) => !known.has(name));
+      for (const [name, address] of await openAccounts(await signer(), missing)) known.set(name, address);
+      id = await chain.propose(first, sheet.address, withAddresses(book.value, known, me));
+      others = rest;
+    }
+    busy.value = "Agreeing";
+    // The last yes does more work than the rest, so it goes alone.
+    const last = others.pop();
+    await Promise.all(others.map((by) => chain.agree(by, sheet.address, id, true)));
+    if (last) await chain.agree(last, sheet.address, id);
+    await load(sheet.address);
   }) as Promise<void>;
 }
 
@@ -223,23 +321,45 @@ export function pay(): Promise<void> {
 
 /** Shows a sheet straight from the network, with nothing kept anywhere else. */
 export function openAddress(address: string): Promise<void> {
-  return work("Opening", async () => {
-    const [onChain, state] = await Promise.all([chain.readSheet(address), chain.readState(address)]);
-    const known = new Map<string, string>();
-    const payouts = onChain.payouts.map(({ cell, to }) => {
-      const had = [...known].find(([, a]) => a === to)?.[0];
-      if (had) return { cell, to: had };
-      const label = labelOf(onChain.cells, cell) ?? `Person ${known.size + 1}`;
-      const name = known.has(label) ? `${label} ${to.slice(-4)}` : label;
-      known.set(name, to);
-      return { cell, to: name };
-    });
-    const start = Number(state.received) / 10 ** state.decimals;
-    show({ ...onChain, payouts }, start);
-    batch(() => {
-      addresses.value = known;
-      live.value = { address, state };
-    });
-    history.replaceState(null, "", `#${address}`);
-  }) as Promise<void>;
+  return work("Opening", () => load(address)) as Promise<void>;
+}
+
+async function load(address: string): Promise<void> {
+  const [onChain, state, proposal] = await Promise.all([
+    chain.readSheet(address),
+    chain.readState(address),
+    chain.readProposal(address),
+  ]);
+  const known = new Map<string, string>();
+  const current = withNames(onChain, known);
+  for (const [at, n] of state.inputs) current.cells.set(at, plain(n));
+  const next = proposal && { ...proposal, book: withNames(proposal.book, known) };
+  const kept = live.value?.address === address ? payments.value : [];
+  show(next?.book ?? current, Number(state.received) / 10 ** state.decimals);
+  batch(() => {
+    addresses.value = known;
+    payments.value = kept;
+    live.value = { address, state, book: current, proposal: next };
+  });
+  history.replaceState(null, "", `#${address}`);
+}
+
+/** Gives each address the name its row has, adding to those already known. */
+function withNames(from: Book, known: Map<string, string>): Book {
+  const payouts = from.payouts.map(({ cell, to }) => {
+    const had = [...known].find(([, address]) => address === to)?.[0];
+    if (had) return { cell, to: had };
+    const label = labelOf(from.cells, cell) ?? `Person ${known.size + 1}`;
+    const name = known.has(label) ? `${label} ${to.slice(-4)}` : label;
+    known.set(name, to);
+    return { cell, to: name };
+  });
+  return { ...from, payouts };
+}
+
+/** An 18-place number as someone would type it. */
+function plain(n: bigint): string {
+  const digits = (n < 0n ? -n : n).toString().padStart(19, "0");
+  const text = `${digits.slice(0, -18)}.${digits.slice(-18)}`.replace(/\.?0+$/, "");
+  return n < 0n ? `-${text}` : text;
 }

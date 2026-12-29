@@ -3,8 +3,8 @@ import { useMemo } from "preact/hooks";
 import { isFormula, isNumber } from "../book.ts";
 import { colName, pos, split, type Pos } from "../cells.ts";
 import { toDollars } from "../deal.ts";
-import { show } from "../format.ts";
-import { book, built, deal, engine, focusPerson, live, paid, selected, tab, values } from "../state.ts";
+import { money as dollars, show } from "../format.ts";
+import { book, built, changed, deal, engine, focusPerson, live, paid, payments, selected, tab, values } from "../state.ts";
 import { trail } from "../trace.ts";
 
 const LEAST_ROWS = 18;
@@ -92,11 +92,19 @@ interface CellProps {
   over: boolean;
 }
 
+/** What the last payment sent someone. */
+function Sent({ to }: { to: string }) {
+  const [last] = payments.value;
+  const got = last?.sent.get(to);
+  return got && !changed.value ? <ins key={last.hash}>+{dollars(got)}</ins> : null;
+}
+
 function Cell({ at, payee, money, step, most, over }: CellProps) {
   const text = book.value.cells.get(at) ?? "";
   const value = values.value.get(at);
   const shown = show(value, text);
   const kind = value?.kind === "text" ? "text" : value?.kind === "fault" ? "fault" : "number";
+  const first = book.value.payouts.find((p) => p.to === payee)?.cell === at;
   const typedIn = isNumber(text) && !money;
   const names = [
     kind,
@@ -104,12 +112,15 @@ function Cell({ at, payee, money, step, most, over }: CellProps) {
     money ? "money" : "",
     payee ? "pays" : "",
     over ? "over" : "",
+    book.value.editors.has(at) ? "open" : "",
+    changed.value && live.value!.book.cells.get(at) !== book.value.cells.get(at) ? "new" : "",
     selected.value === at ? "selected" : step ? `step s${Math.min(step, 4)}` : "",
   ];
   const full = payee && value?.kind === "number" ? Math.max(0, Math.min(1, toDollars(value.n) / most)) : 0;
   return (
     <td class={names.filter(Boolean).join(" ")} onClick={() => (selected.value = at)}>
       {payee && <i class="fill" style={{ transform: `scaleX(${full})` }} />}
+      {payee && first && <Sent to={payee} />}
       <span>{shown}</span>
     </td>
   );

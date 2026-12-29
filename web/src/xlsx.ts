@@ -2,13 +2,16 @@
 import * as XLSX from "xlsx";
 import { isFormula } from "./book.ts";
 import { pos, split, type Pos } from "./cells.ts";
-import type { Engine } from "./engine.ts";
+import { ONE, type Engine, type Value } from "./engine.ts";
 
 export interface Workbook {
   cells: Map<Pos, string>;
   tabs: string[];
-  /** Formulas the engine does not know, kept as plain notes with Excel's last answer. */
+  /** Formulas the engine does not know, kept as Excel's last answer. */
   frozen: Pos[];
+  /** How many of the other formulas give the answer Excel saved. */
+  same: number;
+  formulas: number;
 }
 
 const MOST_CELLS = 1000;
@@ -17,16 +20,15 @@ export function readWorkbook(engine: Engine, bytes: ArrayBuffer): Workbook {
   const book = XLSX.read(bytes, { cellFormula: true, cellNF: true, cellHTML: false });
   const names = definedNames(book);
   const cells = new Map<Pos, string>();
-  const answers = new Map<Pos, string>();
+  const saved = new Map<Pos, XLSX.CellObject>();
   book.SheetNames.forEach((name, tab) => {
     for (const [at, cell] of Object.entries(book.Sheets[name]) as [string, XLSX.CellObject][]) {
       if (at.startsWith("!") || (cell.v === undefined && !cell.f)) continue;
       const { r, c } = XLSX.utils.decode_cell(at);
       if (r >= 65_536 || c >= 1024) continue;
       const here = pos(tab, r, c);
-      const plain = typed(cell);
-      if (cell.f) answers.set(here, plain);
-      cells.set(here, cell.f ? `=${withoutNames(cell.f, names)}` : plain);
+      if (cell.f && cell.v !== undefined) saved.set(here, cell);
+      cells.set(here, cell.f ? `=${withoutNames(cell.f, names)}` : typed(cell));
     }
   });
   if (!cells.size) throw new Error("That sheet is empty");
@@ -36,10 +38,79 @@ export function readWorkbook(engine: Engine, bytes: ArrayBuffer): Workbook {
   const frozen: Pos[] = [];
   for (;;) {
     const result = engine.build(cells, book.SheetNames);
-    if (result.ok) return { cells, tabs: book.SheetNames, frozen };
+    if (result.ok) {
+      const values = engine.run(result.program, new Map(), Date.now() / 1000);
+      const checked = [...saved].filter(([at]) => isFormula(cells.get(at)));
+      const same = checked.filter(([at, cell]) => agrees(values.get(at), cell)).length;
+      return { cells, tabs: book.SheetNames, frozen, same, formulas: checked.length };
+    }
     if (!isFormula(cells.get(result.at))) throw new Error(`${cellName(result.at)}: ${result.why}`);
-    cells.set(result.at, answers.get(result.at) || "'");
+    const last = saved.get(result.at);
+    cells.set(result.at, last ? typed(last) : "'");
     frozen.push(result.at);
+  }
+}
+
+/** Whether a value is the one Excel stored. */
+export function agrees(got: Value | undefined, want: XLSX.CellObject): boolean {
+  switch (want.t) {
+    case "n": {
+      if (got?.kind !== "number") return false;
+      const [a, b] = [Number(got.n) / Number(ONE), want.v as number];
+      return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+    }
+    case "b":
+      return got?.kind === "logical" && got.b === want.v;
+    case "e":
+      return got?.kind === "fault" && got.label === ERRORS[want.v as number];
+    default: {
+      // The reader drops spaces around stored text.
+      const text = String(want.v ?? "").trim();
+      return got?.kind === "text" ? got.t.trim() === text : text === "" && (!got || got.kind === "empty");
+    }
+  }
+}
+
+/** Excel's numbers for the errors it stores. */
+export const ERRORS: Record<number, string> = {
+  0x07: "#DIV/0!", 0x0f: "#VALUE!", 0x17: "#REF!", 0x1d: "#NAME?", 0x24: "#NUM!", 0x2a: "#N/A",
+};
+
+/** Turns the sheet back into a file Excel opens, formulas and all. */
+export function writeWorkbook(cells: Map<Pos, string>, tabs: string[], values: Map<Pos, Value>): Uint8Array {
+  const book = XLSX.utils.book_new();
+  tabs.forEach((name, tab) => {
+    const sheet: XLSX.WorkSheet = {};
+    const end = { r: 0, c: 0 };
+    for (const [at, text] of cells) {
+      const place = split(at);
+      if (place.tab !== tab) continue;
+      const [r, c] = [place.row, place.col];
+      [end.r, end.c] = [Math.max(end.r, r), Math.max(end.c, c)];
+      const cell = stored(values.get(at));
+      if (isFormula(text)) cell.f = text.slice(1);
+      if (/^[^=].*%$/.test(text)) cell.z = "0.##%";
+      if (/^\d{4}-\d\d-\d\d$/.test(text)) cell.z = "yyyy-mm-dd";
+      sheet[XLSX.utils.encode_cell({ r, c })] = cell;
+    }
+    sheet["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: end });
+    XLSX.utils.book_append_sheet(book, sheet, name);
+  });
+  return new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }));
+}
+
+function stored(value: Value | undefined): XLSX.CellObject {
+  switch (value?.kind) {
+    case "number":
+      return { t: "n", v: Number(value.n) / Number(ONE) };
+    case "logical":
+      return { t: "b", v: value.b };
+    case "text":
+      return { t: "s", v: value.t };
+    case "fault":
+      return { t: "e", v: Number(Object.keys(ERRORS).find((code) => ERRORS[Number(code)] === value.label)) };
+    default:
+      return { t: "s", v: "" };
   }
 }
 

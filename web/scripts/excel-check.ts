@@ -13,7 +13,8 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import * as XLSX from "xlsx";
 import { pos, type Pos } from "../src/cells.ts";
-import { Engine, ONE, type Value } from "../src/engine.ts";
+import { Engine } from "../src/engine.ts";
+import { ERRORS, agrees } from "../src/xlsx.ts";
 
 interface Tally {
   files: number;
@@ -29,9 +30,6 @@ interface Tally {
 
 const LARGEST_RANGE = 4096;
 const VOLATILE = /\b(NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY|OFFSET|INDIRECT|CELL|INFO)\s*\(/i;
-const FAULTS: Record<number, string> = {
-  0x07: "#DIV/0!", 0x0f: "#VALUE!", 0x17: "#REF!", 0x1d: "#NAME?", 0x24: "#NUM!", 0x2a: "#N/A",
-};
 const MAKE_FAULT: Record<string, string> = {
   "#DIV/0!": "=1/0", "#VALUE!": '="a"+1', "#REF!": "=INDEX(A1:A1,9)", "#NUM!": "=SQRT(-1)", "#N/A": "=IFS(FALSE,1)",
 };
@@ -40,7 +38,7 @@ function asText(cell: XLSX.CellObject): string {
   switch (cell.t) {
     case "n": return String(cell.v);
     case "b": return cell.v ? "TRUE" : "FALSE";
-    case "e": return MAKE_FAULT[FAULTS[cell.v as number]] ?? "=1/0";
+    case "e": return MAKE_FAULT[ERRORS[cell.v as number]] ?? "=1/0";
     case "z": return "";
     default: return `'${cell.v ?? ""}`;
   }
@@ -62,21 +60,6 @@ function areas(formula: string, tab: number, tabs: string[]): number[][] | null 
     found.push([on, Math.min(r1, r2), Math.min(c1, c2), Math.max(r1, r2), Math.max(c1, c2)]);
   }
   return found;
-}
-
-function agrees(got: Value | undefined, want: XLSX.CellObject): boolean {
-  if (!got) return false;
-  switch (want.t) {
-    case "n": {
-      if (got.kind !== "number") return false;
-      const [a, b] = [Number(got.n) / Number(ONE), want.v as number];
-      return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
-    }
-    case "b": return got.kind === "logical" && got.b === want.v;
-    case "e": return got.kind === "fault" && got.label === FAULTS[want.v as number];
-    // The reader drops spaces around stored text.
-    default: return got.kind === "text" ? got.t.trim() === String(want.v ?? "").trim() : got.kind === "empty" && !want.v;
-  }
 }
 
 function checkFile(engine: Engine, path: string, name: string, tally: Tally): void {

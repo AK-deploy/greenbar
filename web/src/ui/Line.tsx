@@ -3,7 +3,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { StrKey } from "@stellar/stellar-sdk";
 import { isFormula, isNumber } from "../book.ts";
 import { split, toA1, pos } from "../cells.ts";
-import { addresses, book, busy, edit, live, markMoney, selected, setAddress, togglePayout, values } from "../state.ts";
+import { addresses, book, busy, edit, live, markMoney, selected, setAddress, toggleEditor, togglePayout, values } from "../state.ts";
 import { shortAddress } from "../format.ts";
 import { filledIn } from "../trace.ts";
 import { Icon } from "./icons.tsx";
@@ -37,6 +37,7 @@ export function Line() {
   const text = book.value.cells.get(at) ?? "";
   const payout = book.value.payouts.find((p) => p.cell === at);
   const isMoney = book.value.moneyIn === at;
+  const mine = book.value.editors.has(at);
   const address = payout && addresses.value.get(payout.to);
 
   const commit = (value: string) => value !== text && edit(at, value);
@@ -59,8 +60,14 @@ export function Line() {
       />
       {isFormula(text) && <output>{filledIn(text, at, book.value, values.value)}</output>}
       {isNumber(text) && !isMoney && !live.value && (
-        <button class="chip" onClick={() => markMoney(at)}><Icon name="money" size={16} />Money in</button>
+        <>
+          <button class="chip" onClick={() => markMoney(at)}><Icon name="money" size={16} />Money in</button>
+          <button class={`chip ${mine ? "on" : ""}`} aria-pressed={mine} onClick={() => toggleEditor(at)}>
+            <Icon name="pen" size={16} />Can change
+          </button>
+        </>
       )}
+      {live.value && mine && <span class="chip"><Icon name="pen" size={16} />Can change</span>}
       {!isMoney && !live.value && (isFormula(text) || payout) && (
         <button class={`chip ${payout ? "on" : ""}`} aria-pressed={!!payout} onClick={() => togglePayout(at)}>
           <Icon name="person" size={16} />{payout ? payout.to : "Pay this"}

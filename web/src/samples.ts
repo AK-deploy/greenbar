@@ -14,9 +14,11 @@ export interface Sample {
   start: number;
   /** The formula shown first. */
   look: Pos;
+  /** Numbers that may be retyped once the sheet is live. */
+  retype: Pos[];
 }
 
-function sample(id: string, name: string, tsv: string, start: number, look: string, pays: Record<string, string>): Sample {
+function sample(id: string, name: string, tsv: string, start: number, look: string, pays: Record<string, string>, retype: string[] = []): Sample {
   return {
     id,
     name,
@@ -25,6 +27,7 @@ function sample(id: string, name: string, tsv: string, start: number, look: stri
     payouts: Object.entries(pays).map(([cell, to]) => ({ cell: fromA1(cell), to })),
     start,
     look: fromA1(look),
+    retype: retype.map((cell) => fromA1(cell)),
   };
 }
 
@@ -36,5 +39,5 @@ export const samples: Sample[] = [
   sample("partner", "Partner", partner, 120_000, "B12", {
     B11: "Tax account", B12: "Partner", B13: "Referrer", B14: "Us",
   }),
-  sample("tips", "Tips", tips, 640, "E6", { E6: "Maya", E7: "Tomas", E8: "Ines", E9: "Kofi" }),
+  sample("tips", "Tips", tips, 640, "E6", { E6: "Maya", E7: "Tomas", E8: "Ines", E9: "Kofi" }, ["B6", "B7", "B8", "B9"]),
 ];

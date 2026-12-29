@@ -76,10 +76,14 @@ export function explain(error: string): string {
   return (code && WORDS[Number(code)]) || error.split("\n")[0].slice(0, 120);
 }
 
+/** Room for a call that runs after others have changed the same entry. */
+const SLACK = { instructions: 3_000_000, bytes: 4_000, fee: 1_000_000 };
+
 export async function send(
   signer: Signer,
   operations: xdr.Operation[],
   also: Keypair[] = [],
+  slack = false,
 ): Promise<Receipt> {
   const account = await server.getAccount(signer.address);
   const builder = new TransactionBuilder(account, {
@@ -92,8 +96,19 @@ export async function send(
   if (operations.length === 1 && isContractCall(tx.operations[0].type)) {
     const simulation = await server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(simulation)) throw new Error(explain(simulation.error));
+    const { resources, resourceFee } = simulation.transactionData.build();
+    instructions = Number(resources.instructions);
+    if (slack) {
+      simulation.transactionData
+        .setResources(
+          instructions + SLACK.instructions,
+          Number(resources.diskReadBytes) + SLACK.bytes,
+          Number(resources.writeBytes) + SLACK.bytes,
+        )
+        .setResourceFee((BigInt(resourceFee) + BigInt(SLACK.fee)).toString());
+      simulation.minResourceFee = (BigInt(simulation.minResourceFee) + BigInt(SLACK.fee)).toString();
+    }
     tx = rpc.assembleTransaction(tx, simulation).build();
-    instructions = Number(simulation.transactionData.build().resources.instructions);
   }
   for (const key of also) tx.sign(key);
   const signed = TransactionBuilder.fromXDR(await signer.sign(tx.toXDR()), PASSPHRASE);
@@ -217,6 +232,30 @@ export function settle(signer: Signer, sheet: string): Promise<Receipt> {
 
 export function typeIn(signer: Signer, sheet: string, cell: Pos, value: bigint): Promise<Receipt> {
   return send(signer, [call(sheet, sheetSpec, "type_in", { by: signer.address, cell, value })]);
+}
+
+export interface Proposal {
+  id: number;
+  book: Book;
+  /** Addresses that have said yes. */
+  agreed: string[];
+}
+
+export async function readProposal(address: string): Promise<Proposal | null> {
+  const p = (await ask(address, "proposal", {})) as any;
+  return p ? { id: p.id, book: fromContract(p.sheet), agreed: p.agreed.map(String) } : null;
+}
+
+/** Suggests a new sheet and says yes to it. Returns the suggestion's number. */
+export async function propose(signer: Signer, sheet: string, book: Book): Promise<number> {
+  const args = { by: signer.address, sheet: toContract(book) };
+  const receipt = await send(signer, [call(sheet, sheetSpec, "propose", args)]);
+  return Number(unwrap(sheetSpec.funcResToNative("propose", receipt.value!)));
+}
+
+/** Says yes. `crowded` leaves room for others doing the same at this moment. */
+export function agree(signer: Signer, sheet: string, id: number, crowded = false): Promise<Receipt> {
+  return send(signer, [call(sheet, sheetSpec, "agree", { by: signer.address, id })], [], crowded);
 }
 
 /** Makes play dollars at the sheet's address and shares them out, in one transaction. */

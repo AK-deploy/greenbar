@@ -1,18 +1,18 @@
 /** The big number, the one button, and whether the deal holds. */
 import type { Trouble } from "../deal.ts";
 import { money, shortAddress, shortMoney } from "../format.ts";
-import { amount, book, built, busy, deal, live, payments, problem, publish, pay, received, setAmount } from "../state.ts";
+import {
+  amount, askEveryone, book, built, busy, changed, deal, likeExcel, live, pay, payments, problem, publish, received,
+  setAmount, undo, votes,
+} from "../state.ts";
+import { saveFile } from "../start.ts";
 import { toA1 } from "../cells.ts";
 import { Icon } from "./icons.tsx";
 
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 
 export function Till() {
-  const more = amount.value - received.value;
   const sheet = live.value;
-  // A falling share is a warning; the other two would stop the sheet from paying.
-  const stuck = deal.value?.troubles.some((t) => t.kind !== "falls");
-  const ready = built.value?.ok && book.value.payouts.length > 0 && !stuck;
   return (
     <section class="till">
       <p class="what">The spreadsheet that pays people</p>
@@ -31,32 +31,61 @@ export function Till() {
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
       </label>
-      {sheet ? (
-        <button class="main" disabled={!!busy.value || more <= 0} onClick={pay}>
-          {busy.value ? <Busy /> : more > 0 ? `Pay ${money(more)}` : "Paid"}
-        </button>
-      ) : (
-        <button class="main" disabled={!!busy.value || !ready} onClick={publish}>
-          {busy.value ? <Busy /> : "Make it pay"}
-        </button>
-      )}
+      <Main />
       {problem.value ? <p class="bad"><Icon name="cross" size={16} />{problem.value}</p> : <Verdict />}
-      {sheet && (
-        <p class="where">
-          <a href={`${EXPLORER}/contract/${sheet.address}`} target="_blank" rel="noreferrer">
-            <Icon name="link" size={16} />{shortAddress(sheet.address)}
-          </a>
-          <button class="quiet" aria-label="Copy link" onClick={() => navigator.clipboard.writeText(location.href)}>
-            <Icon name="copy" size={16} />
-          </button>
-          {payments.value[0] && (
-            <a href={`${EXPLORER}/tx/${payments.value[0].hash}`} target="_blank" rel="noreferrer">
-              <Icon name="check" size={16} />{shortMoney(payments.value[0].amount)}
+      {likeExcel.value && <LikeExcel {...likeExcel.value} />}
+      <p class="where">
+        {sheet && (
+          <>
+            <a href={`${EXPLORER}/contract/${sheet.address}`} target="_blank" rel="noreferrer">
+              <Icon name="link" size={16} />{shortAddress(sheet.address)}
             </a>
-          )}
-        </p>
-      )}
+            <button class="quiet" aria-label="Copy link" onClick={() => navigator.clipboard.writeText(location.href)}>
+              <Icon name="copy" size={16} />
+            </button>
+          </>
+        )}
+        {payments.value[0] && (
+          <a href={`${EXPLORER}/tx/${payments.value[0].hash}`} target="_blank" rel="noreferrer">
+            <Icon name="check" size={16} />{shortMoney(payments.value[0].amount)}
+          </a>
+        )}
+        <button class="quiet" onClick={() => void saveFile()}><Icon name="save" size={16} />Excel</button>
+      </p>
     </section>
+  );
+}
+
+/** The one thing to do next. */
+function Main() {
+  if (busy.value) return <button class="main" disabled><Busy /></button>;
+  if (!live.value) {
+    // A falling share is a warning; the other troubles would stop the sheet from paying.
+    const stuck = deal.value?.troubles.some((t) => t.kind !== "falls");
+    const ready = built.value?.ok && book.value.payouts.length > 0 && !stuck;
+    return <button class="main" disabled={!ready} onClick={publish}>Make it pay</button>;
+  }
+  if (changed.value) {
+    const { yes, all, mine } = votes.value!;
+    return (
+      <div class="ask">
+        <button class="main" disabled={!mine || !built.value?.ok} onClick={askEveryone}>
+          {yes ? "Agree" : `Ask all ${all}`}
+        </button>
+        {yes ? <span>{yes} of {all}</span> : <button class="quiet" onClick={undo}><Icon name="back" />Undo</button>}
+      </div>
+    );
+  }
+  const more = amount.value - received.value;
+  return <button class="main" disabled={more <= 0} onClick={pay}>{more > 0 ? `Pay ${money(more)}` : "Paid"}</button>;
+}
+
+function LikeExcel({ same, formulas, frozen }: { same: number; formulas: number; frozen: number }) {
+  const all = formulas + frozen;
+  return (
+    <p class={same === all ? "good" : "bad"}>
+      <Icon name={same === all ? "check" : "cross"} size={16} />{same} of {all} same as Excel
+    </p>
   );
 }
 
