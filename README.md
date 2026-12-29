@@ -4,6 +4,8 @@ Drop in the spreadsheet your deal is already written in. It becomes a Stellar co
 
 ![A film's deal: the bars show who has what share of the money as it comes in, and the sheet below holds the formulas](docs/page.png)
 
+**Watch it:** https://vimeo.com/1258632079 (65 seconds)
+
 **Try it:** https://greenbar-pays.pages.dev (no wallet or sign-up, about a minute)
 
 1. Pull the bar, or type an amount.
