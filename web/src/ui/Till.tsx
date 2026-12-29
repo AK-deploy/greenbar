@@ -71,6 +71,7 @@ function Main() {
 
 function LikeExcel({ same, formulas, frozen }: { same: number; formulas: number; frozen: number }) {
   const all = formulas + frozen;
+  if (!all) return null;
   return (
     <p class={same === all ? "good" : "bad"}>
       <Icon name={same === all ? "check" : "cross"} size={16} />{same} of {all} same as Excel

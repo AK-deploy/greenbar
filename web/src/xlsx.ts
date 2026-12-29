@@ -17,17 +17,19 @@ export interface Workbook {
 const MOST_CELLS = 1000;
 
 export function readWorkbook(engine: Engine, bytes: ArrayBuffer): Workbook {
-  const book = XLSX.read(bytes, { cellFormula: true, cellNF: true, cellHTML: false });
+  const book = XLSX.read(bytes, { cellFormula: true, cellNF: true, cellHTML: false, sheetStubs: true });
   const names = definedNames(book);
   const cells = new Map<Pos, string>();
   const saved = new Map<Pos, XLSX.CellObject>();
   book.SheetNames.forEach((name, tab) => {
     for (const [at, cell] of Object.entries(book.Sheets[name]) as [string, XLSX.CellObject][]) {
-      if (at.startsWith("!") || (cell.v === undefined && !cell.f)) continue;
+      // A stub is a cell with no saved answer, as files written by a script have.
+      const answered = cell.t !== "z" && cell.v !== undefined;
+      if (at.startsWith("!") || (!answered && !cell.f)) continue;
       const { r, c } = XLSX.utils.decode_cell(at);
       if (r >= 65_536 || c >= 1024) continue;
       const here = pos(tab, r, c);
-      if (cell.f && cell.v !== undefined) saved.set(here, cell);
+      if (cell.f && answered) saved.set(here, cell);
       cells.set(here, cell.f ? `=${withoutNames(cell.f, names)}` : typed(cell));
     }
   });

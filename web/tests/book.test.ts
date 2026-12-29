@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import * as XLSX from "xlsx";
 import { fromA1, toA1 } from "../src/cells.ts";
 import { guess } from "../src/guess.ts";
 import { samples } from "../src/samples.ts";
@@ -42,4 +43,27 @@ test("a typo spoils its own cell and what needs it, and nothing else", () => {
   const values = engine.run(engine.salvage(cells, ["Sheet1"])!, new Map(), 0);
   expect(values.get(fromA1("A3"))).toEqual({ kind: "number", n: 20n * 10n ** 18n });
   expect(["A2", "A4"].map((at) => values.get(fromA1(at))?.kind)).toEqual(["fault", "fault"]);
+});
+
+test("a file written by a script, with no saved answers, keeps its formulas", () => {
+  const sheet: XLSX.WorkSheet = { A1: { t: "n", v: 40 }, B1: { t: "z", f: "A1*2" } as XLSX.CellObject, "!ref": "A1:B1" };
+  const file = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(file, sheet, "Sheet1");
+  const read = readWorkbook(engine, XLSX.write(file, { type: "array", bookType: "xlsx" }));
+  expect(read.cells.get(fromA1("B1"))).toBe("=A1*2");
+  expect(read.formulas).toBe(0);
+});
+
+test("somebody's own sheet: the money is the cell whose sum gets shared, and a subtotal is nobody", () => {
+  const rows: [string, string][] = [
+    ["A1", "Apple co-op"], ["A3", "Season"], ["B3", "96000"], ["B5", "Crates"], ["C5", "Paid"],
+    ["A6", "Packing shed"], ["C6", "=MIN(B3*30%,SUM(B7:B8)*8)"],
+    ["A7", "Hill Farm"], ["B7", "1240"], ["C7", "=C10*B7/SUM(B7:B8)"],
+    ["A8", "Low Meadow"], ["B8", "860"], ["C8", "=C10*B8/SUM(B7:B8)"],
+    ["A10", "After packing"], ["C10", "=B3-C6"],
+  ];
+  const cells = new Map(rows.map(([at, text]) => [fromA1(at), text]));
+  const found = guess(engine, cells, ["Sheet1"], program(cells))!;
+  expect(toA1(found.moneyIn)).toBe("B3");
+  expect(found.payouts.map((p) => p.to)).toEqual(["Packing shed", "Hill Farm", "Low Meadow"]);
 });
