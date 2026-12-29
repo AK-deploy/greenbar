@@ -6,6 +6,7 @@ import {
   Keypair,
   Networks,
   Operation,
+  SorobanDataBuilder,
   StrKey,
   TransactionBuilder,
   hash,
@@ -84,6 +85,7 @@ export async function send(
   operations: xdr.Operation[],
   also: Keypair[] = [],
   slack = false,
+  data?: xdr.SorobanTransactionData,
 ): Promise<Receipt> {
   const account = await server.getAccount(signer.address);
   const builder = new TransactionBuilder(account, {
@@ -91,6 +93,7 @@ export async function send(
     networkPassphrase: PASSPHRASE,
   }).setTimeout(60);
   for (const op of operations) builder.addOperation(op);
+  if (data) builder.setSorobanData(data);
   let tx = builder.build();
   let instructions: number | undefined;
   if (operations.length === 1 && isContractCall(tx.operations[0].type)) {
@@ -120,7 +123,7 @@ export async function send(
 }
 
 function isContractCall(type: string): boolean {
-  return type === "invokeHostFunction";
+  return type === "invokeHostFunction" || type === "extendFootprintTtl";
 }
 
 /** Runs a contract call without sending it. */
@@ -133,6 +136,13 @@ async function simulate(operation: xdr.Operation): Promise<xdr.ScVal> {
   const simulation = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(simulation)) throw new Error(explain(simulation.error));
   return simulation.result!.retval;
+}
+
+/** Pays rent for a contract's code, which all its copies share. */
+export function keepCode(signer: Signer, wasmHash: string, ledgers: number): Promise<Receipt> {
+  const code = xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: fromHex(wasmHash) as Buffer }));
+  const data = new SorobanDataBuilder().setReadOnly([code]).build();
+  return send(signer, [Operation.extendFootprintTtl({ extendTo: ledgers })], [], false, data);
 }
 
 async function ask(contract: string, method: string, args: object): Promise<unknown> {

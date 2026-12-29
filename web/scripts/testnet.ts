@@ -43,6 +43,8 @@ async function upload(name: string): Promise<string> {
   return id;
 }
 const sheetHash = await upload("greenbar_sheet");
+const DAY = 17_280;
+log("rent for the code, 120 days", await chain.keepCode(by, sheetHash, 120 * DAY));
 
 /** The play-money contract holds the right to make dollars; only the first run hands it over. */
 const minter = await chain.adminOf(token);

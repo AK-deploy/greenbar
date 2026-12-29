@@ -10,7 +10,7 @@ Drop in the spreadsheet your deal is already written in. It becomes a Stellar co
 2. Press **Make it pay**. The sheet goes on Stellar testnet as its own contract.
 3. Press **Pay**. Play dollars reach the contract and leave for each person in the same transaction. Pull further and pay again to see the deal bend.
 
-Or open [a sheet that is already live](https://greenbar-pays.pages.dev/#CDDZBVJEEARKW7Y5CLKFLIS3DKCPZ3UUHT6FZUGGGCCLSGDCTXOYJI6S), or press **Yours** and pick an `.xlsx`.
+Or open [a sheet that is already live](https://greenbar-pays.pages.dev/#CBTEBULZC4EYC45XXQXAY6AA4DTD4DR3G5FBGLCJRB45V2YHK6ZE3572), or press **Yours** and pick an `.xlsx`.
 
 ## Who it is for
 
@@ -42,11 +42,11 @@ That opens the page at http://localhost:5173, working against testnet. The two c
 
 | What | Where |
 |---|---|
-| A film's sheet, live | [`CDDZ…JI6S`](https://stellar.expert/explorer/testnet/contract/CDDZBVJEEARKW7Y5CLKFLIS3DKCPZ3UUHT6FZUGGGCCLSGDCTXOYJI6S) |
-| $250,000 paid in and shared out by the sheet | [`c6fc35cd…`](https://stellar.expert/explorer/testnet/tx/c6fc35cdc119d569eaebf51a17733ec2635999c2e921eec5bbe26776acb98350) |
-| $1,000,000 split between 70 people, in three transactions | [`3974b85d…`](https://stellar.expert/explorer/testnet/tx/3974b85d270d15389eefa6f19dcbc4484cc0f36971415715854190efb50bd786), [`da37bb7f…`](https://stellar.expert/explorer/testnet/tx/da37bb7fd2fc42f6f261a176bbc97d7e330af901c32e0e405304cd40f75cb3cb), [`685c1047…`](https://stellar.expert/explorer/testnet/tx/685c10479e0639cf9cf8d594803b4de1c82cbd0f85cad726db71ec9638baeaff) |
+| A film's sheet, live | [`CBTE…3572`](https://stellar.expert/explorer/testnet/contract/CBTEBULZC4EYC45XXQXAY6AA4DTD4DR3G5FBGLCJRB45V2YHK6ZE3572) |
+| $250,000 paid in and shared out by the sheet | [`12d928d4…`](https://stellar.expert/explorer/testnet/tx/12d928d4a66234fb67656a932f8e5eae6e40cc8c9a05496182abbdf11ed050be) |
+| $1,000,000 split between 70 people, in three transactions | [`eb189a6d…`](https://stellar.expert/explorer/testnet/tx/eb189a6d20aee7c8b21da636a3eb7c990d491ea2c94609a48a813a4d6f97bc74), [`27f8c5b3…`](https://stellar.expert/explorer/testnet/tx/27f8c5b303bc755b7b7ab5e66536fa425db75b781b0bb2466337d48d34e030dd), [`32af55e3…`](https://stellar.expert/explorer/testnet/tx/32af55e303171cefb17a2d413bfa0626badb029a046b84dd34ed77e26fbaadd7) |
 | Play dollars, free for anyone | [`CC4Q…A24I`](https://stellar.expert/explorer/testnet/contract/CC4QKD77BPS6QI5IRMGUZWYRAVADKAZCOG5NDCXXE3ZPFOPGTONVA24I) |
-| The sheet contract's code | `ef26a0226fa613556673cf34dc66a6654e80c765f8c4e92cb1cf22282a064e97` |
+| The sheet contract's code | `14afe532d76a75b12a952550f8458a32351e11af660c259ca8864c14fa9d224b` |
 
 By hand, that $250,000 gives the collection agent 1% ($2,500), then the sales agent 15% of what is left ($37,125), and the bank, which is owed $432,000, takes the remaining $210,375. The transaction holds the same three transfers.
 
@@ -58,7 +58,7 @@ By hand, that $250,000 gives the collection agent 1% ($2,500), then the sales ag
 
 `web/` is the page. It reads a live sheet straight from the network, and there is no server.
 
-A payment to the film's sheet, with 47 filled cells and 8 people, used 5.7 million of the 400 million instructions a transaction may use. One payment reaches up to 30 people; for a longer list anyone can call `settle` again, and it carries on down the sheet.
+Putting the film's sheet on testnet, with 47 filled cells and 8 people, cost 1.38 XLM, which includes 120 days of rent. The $250,000 payment cost 0.08 XLM and used 5.7 million of the 400 million instructions a transaction may use. One payment reaches up to 30 people; for a longer list anyone can call `settle` again, and it carries on down the sheet.
 
 ## What was measured
 

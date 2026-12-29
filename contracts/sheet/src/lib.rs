@@ -289,8 +289,14 @@ impl GreenbarSheet {
         balance + total(&Self::paid(env))
     }
 
+    /// Pays rent for this sheet, and leaves out the code it shares with every
+    /// other sheet: that is far dearer, and would land on whoever paid in last.
     fn keep_alive(env: &Env) {
-        env.storage().instance().extend_ttl(RENEW_BELOW, KEEP_FOR);
+        env.deployer().extend_ttl_for_contract_instance(
+            env.current_contract_address(),
+            RENEW_BELOW,
+            KEEP_FOR,
+        );
         let store = env.storage().persistent();
         for key in [Key::Sheet, Key::Proposal, Key::LastProposal] {
             if store.has(&key) {
