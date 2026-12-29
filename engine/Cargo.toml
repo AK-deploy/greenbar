@@ -1,0 +1,10 @@
+[package]
+name = "greenbar-engine"
+description = "A small spreadsheet engine: Excel formulas on exact decimals, no_std, the same code on-chain and in the browser."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+proptest = "1"

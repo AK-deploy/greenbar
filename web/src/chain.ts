@@ -1,0 +1,243 @@
+/** Everything the page says to Stellar. */
+import {
+  Account,
+  Address,
+  BASE_FEE,
+  Keypair,
+  Networks,
+  Operation,
+  StrKey,
+  TransactionBuilder,
+  hash,
+  rpc,
+  xdr,
+} from "@stellar/stellar-sdk";
+import { Spec } from "@stellar/stellar-sdk/contract";
+import type { Book } from "./book.ts";
+import type { Pos } from "./cells.ts";
+import spec from "./generated/spec.json" with { type: "json" };
+
+export const PASSPHRASE = Networks.TESTNET;
+export const server = new rpc.Server("https://soroban-testnet.stellar.org");
+
+const sheetSpec = new Spec(spec.sheet);
+const playSpec = new Spec(spec.playMoney);
+
+/** Signs a transaction envelope and hands it back, as wallets do. */
+export interface Signer {
+  address: string;
+  sign(xdr: string): Promise<string>;
+}
+
+export function keySigner(key: Keypair): Signer {
+  return {
+    address: key.publicKey(),
+    async sign(envelope) {
+      const tx = TransactionBuilder.fromXDR(envelope, PASSPHRASE);
+      tx.sign(key);
+      return tx.toXDR();
+    },
+  };
+}
+
+export interface Receipt {
+  hash: string;
+  ledger: number;
+  /** What the call returned, if it was a contract call. */
+  value?: xdr.ScVal;
+  /** CPU instructions the network metered, from simulation. */
+  instructions?: number;
+}
+
+export interface SheetState {
+  token: string;
+  decimals: number;
+  received: bigint;
+  paid: Map<string, bigint>;
+  inputs: Map<Pos, bigint>;
+  version: number;
+}
+
+const WORDS: Record<number, string> = {
+  1: "A formula is broken",
+  2: "Money in needs a plain number",
+  3: "A payout is not a number",
+  4: "Pays out more than came in",
+  5: "Nobody is paid",
+  6: "Not your cell",
+  7: "Only people it pays",
+  8: "Nothing to agree to",
+  9: "Token not supported",
+};
+
+/** Turns a failed simulation into a few words. */
+export function explain(error: string): string {
+  const code = /Error\(Contract, #(\d+)\)/.exec(error)?.[1];
+  return (code && WORDS[Number(code)]) || error.split("\n")[0].slice(0, 120);
+}
+
+export async function send(
+  signer: Signer,
+  operations: xdr.Operation[],
+  also: Keypair[] = [],
+): Promise<Receipt> {
+  const account = await server.getAccount(signer.address);
+  const builder = new TransactionBuilder(account, {
+    fee: String(Number(BASE_FEE) * 100),
+    networkPassphrase: PASSPHRASE,
+  }).setTimeout(60);
+  for (const op of operations) builder.addOperation(op);
+  let tx = builder.build();
+  let instructions: number | undefined;
+  if (operations.length === 1 && isContractCall(tx.operations[0].type)) {
+    const simulation = await server.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(simulation)) throw new Error(explain(simulation.error));
+    tx = rpc.assembleTransaction(tx, simulation).build();
+    instructions = Number(simulation.transactionData.build().resources.instructions);
+  }
+  for (const key of also) tx.sign(key);
+  const signed = TransactionBuilder.fromXDR(await signer.sign(tx.toXDR()), PASSPHRASE);
+  const sent = await server.sendTransaction(signed);
+  if (sent.status === "ERROR") throw new Error("Stellar refused the transaction");
+  const done = await server.pollTransaction(sent.hash, { attempts: 40, sleepStrategy: () => 700 });
+  if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new Error("The transaction failed");
+  return { hash: sent.hash, ledger: done.ledger, value: done.returnValue, instructions };
+}
+
+function isContractCall(type: string): boolean {
+  return type === "invokeHostFunction";
+}
+
+/** Runs a contract call without sending it. */
+async function ask(contract: string, spec: Spec, method: string, args: object): Promise<unknown> {
+  const reader = new Account(StrKey.encodeEd25519PublicKey(new Uint8Array(32)), "0");
+  const tx = new TransactionBuilder(reader, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(call(contract, spec, method, args))
+    .setTimeout(60)
+    .build();
+  const simulation = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(simulation)) throw new Error(explain(simulation.error));
+  const value = spec.funcResToNative(method, simulation.result!.retval);
+  return unwrap(value);
+}
+
+/** Contract functions that can fail return a `Result` object. */
+function unwrap(value: unknown): unknown {
+  return value && typeof value === "object" && "unwrap" in value
+    ? (value as { unwrap(): unknown }).unwrap()
+    : value;
+}
+
+function call(contract: string, spec: Spec, method: string, args: object): xdr.Operation {
+  return Operation.invokeContractFunction({
+    contract,
+    function: method,
+    args: spec.funcArgsToScVals(method, args),
+  });
+}
+
+function toContract(book: Book): object {
+  return {
+    cells: [...book.cells].filter(([, text]) => text !== ""),
+    tabs: book.tabs,
+    money_in: book.moneyIn,
+    payouts: book.payouts.map(({ cell, to }) => ({ cell, to })),
+    editors: [...book.editors],
+  };
+}
+
+function fromContract(sheet: any): Book {
+  return {
+    cells: new Map([...sheet.cells].map(([at, text]: [number, unknown]) => [at, String(text)])),
+    tabs: sheet.tabs.map(String),
+    moneyIn: sheet.money_in,
+    payouts: sheet.payouts.map((p: any) => ({ cell: p.cell, to: String(p.to) })),
+    editors: new Map([...sheet.editors].map(([at, who]: [number, unknown]) => [at, String(who)])),
+  };
+}
+
+/** Puts a new sheet on the network and returns its address. */
+export async function publish(
+  signer: Signer,
+  wasmHash: string,
+  token: string,
+  book: Book,
+): Promise<Receipt & { address: string }> {
+  const salt = crypto.getRandomValues(new Uint8Array(32));
+  const receipt = await send(signer, [
+    Operation.createCustomContract({
+      address: Address.fromString(signer.address),
+      wasmHash: fromHex(wasmHash),
+      salt,
+      constructorArgs: sheetSpec.funcArgsToScVals("__constructor", { token, sheet: toContract(book) }),
+    }),
+  ]);
+  return { ...receipt, address: Address.fromScVal(receipt.value!).toString() };
+}
+
+export async function readSheet(address: string): Promise<Book> {
+  return fromContract(await ask(address, sheetSpec, "sheet", {}));
+}
+
+export async function readState(address: string): Promise<SheetState> {
+  const s = (await ask(address, sheetSpec, "state", {})) as any;
+  return {
+    token: String(s.token),
+    decimals: s.decimals,
+    received: BigInt(s.received),
+    paid: new Map([...s.paid].map(([who, n]: [unknown, bigint]) => [String(who), BigInt(n)])),
+    inputs: new Map([...s.inputs].map(([at, n]: [number, bigint]) => [at, BigInt(n)])),
+    version: s.version,
+  };
+}
+
+/** Every cell as the contract itself works it out. */
+export async function readValues(address: string, received: bigint): Promise<Map<Pos, unknown>> {
+  const values = (await ask(address, sheetSpec, "values", { received })) as [number, any][];
+  return new Map([...values].map(([at, v]) => [at, v.values?.[0]]));
+}
+
+export function pay(signer: Signer, sheet: string, amount: bigint): Promise<Receipt> {
+  return send(signer, [call(sheet, sheetSpec, "pay", { from: signer.address, amount })]);
+}
+
+export function settle(signer: Signer, sheet: string): Promise<Receipt> {
+  return send(signer, [call(sheet, sheetSpec, "settle", {})]);
+}
+
+export function typeIn(signer: Signer, sheet: string, cell: Pos, value: bigint): Promise<Receipt> {
+  return send(signer, [call(sheet, sheetSpec, "type_in", { by: signer.address, cell, value })]);
+}
+
+/** Makes play dollars at the sheet's address and shares them out, in one transaction. */
+export function payWithPlayMoney(
+  signer: Signer,
+  playMoney: string,
+  sheet: string,
+  amount: bigint,
+): Promise<Receipt> {
+  return send(signer, [call(playMoney, playSpec, "pay", { sheet, amount })]);
+}
+
+/** Who was paid what by a `pay` or `settle` transaction. */
+export function sentBy(receipt: Receipt): Map<string, bigint> {
+  const sent = unwrap(sheetSpec.funcResToNative("settle", receipt.value!)) as [unknown, bigint][];
+  return new Map([...sent].map(([who, n]) => [String(who), BigInt(n)]));
+}
+
+/** A new testnet wallet that lives only as long as the page wants it to. */
+export async function throwaway(): Promise<{ key: Keypair; signer: Signer }> {
+  const key = Keypair.random();
+  await server.fundAddress(key.publicKey());
+  return { key, signer: keySigner(key) };
+}
+
+export function fromHex(hex: string): Uint8Array {
+  return Uint8Array.from(hex.match(/../g)!, (b) => parseInt(b, 16));
+}
+
+export function toHex(bytes: Uint8Array): string {
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export { Keypair, hash, xdr };
