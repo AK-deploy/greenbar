@@ -1,10 +1,10 @@
 /** What is on the page, and everything a person can do to it. */
 import { batch, computed, signal } from "@preact/signals";
-import { isNumber, labelOf, peopleOf, type Book } from "./book.ts";
+import { isNumber, namesOf, peopleOf, type Book } from "./book.ts";
 import { split, type Pos } from "./cells.ts";
 import * as chain from "./chain.ts";
 import { Trial, fromDollars, nice } from "./deal.ts";
-import { Engine, type Value } from "./engine.ts";
+import { Engine, plain, type Value } from "./engine.ts";
 import testnet from "./generated/testnet.json" with { type: "json" };
 import { guess } from "./guess.ts";
 import { keyOf, openAccounts } from "./people.ts";
@@ -213,13 +213,18 @@ export function markMoney(at: Pos): void {
   });
 }
 
+function nameFor(cells: Map<Pos, string>, payouts: Book["payouts"], at: Pos): string {
+  const names = namesOf(cells, [...payouts.map((p) => p.cell), at]);
+  return names.get(at) ?? `Person ${payouts.length + 1}`;
+}
+
 export function togglePayout(at: Pos): void {
   const { payouts, cells } = book.value;
   const rest = payouts.filter((p) => p.cell !== at);
   const next =
     rest.length < payouts.length
       ? rest
-      : [...payouts, { cell: at, to: labelOf(cells, at) ?? `Person ${payouts.length + 1}` }];
+      : [...payouts, { cell: at, to: nameFor(cells, payouts, at) }];
   batch(() => {
     book.value = { ...book.value, payouts: next.sort((a, b) => a.cell - b.cell) };
   });
@@ -346,20 +351,14 @@ async function load(address: string): Promise<void> {
 
 /** Gives each address the name its row has, adding to those already known. */
 function withNames(from: Book, known: Map<string, string>): Book {
+  const names = namesOf(from.cells, from.payouts.map((p) => p.cell));
   const payouts = from.payouts.map(({ cell, to }) => {
     const had = [...known].find(([, address]) => address === to)?.[0];
     if (had) return { cell, to: had };
-    const label = labelOf(from.cells, cell) ?? `Person ${known.size + 1}`;
+    const label = names.get(cell) ?? `Person ${known.size + 1}`;
     const name = known.has(label) ? `${label} ${to.slice(-4)}` : label;
     known.set(name, to);
     return { cell, to: name };
   });
   return { ...from, payouts };
-}
-
-/** An 18-place number as someone would type it. */
-function plain(n: bigint): string {
-  const digits = (n < 0n ? -n : n).toString().padStart(19, "0");
-  const text = `${digits.slice(0, -18)}.${digits.slice(-18)}`.replace(/\.?0+$/, "");
-  return n < 0n ? `-${text}` : text;
 }

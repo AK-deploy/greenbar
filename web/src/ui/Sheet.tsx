@@ -102,7 +102,7 @@ function Sent({ to }: { to: string }) {
 function Cell({ at, payee, money, step, most, over }: CellProps) {
   const text = book.value.cells.get(at) ?? "";
   const value = values.value.get(at);
-  const shown = show(value, text);
+  const shown = show(value, text, !!payee);
   const kind = value?.kind === "text" ? "text" : value?.kind === "fault" ? "fault" : "number";
   const first = book.value.payouts.find((p) => p.to === payee)?.cell === at;
   const typedIn = isNumber(text) && !money;

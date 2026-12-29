@@ -25,8 +25,22 @@ export interface Trouble {
 
 const DRAWN = 240;
 const EVEN_STEPS = 2000;
-/** A cent: anything smaller is rounding. */
+/** The most money any trial looks at. */
+const FARTHEST = 1e10;
+/** Amounts a tenth apart, from a dollar to the farthest: enough to see where a deal stops changing. */
+const LADDER = Array.from({ length: 243 }, (_, i) => Math.min(FARTHEST, cents(1.1 ** i)));
+/** How far a share of the next dollar must move to count as a bend. */
+const BEND = 1e-4;
+/** Each bend is cut into this many pieces, again and again, down to a cent. */
+const PIECES = 16;
+const MOST_BENDS = 64;
+const ROUNDS = 6;
+/** A cent: a smaller fall is rounding. */
 const CENT = ONE / 100n;
+/** The network counts money in ten-millionths. */
+const UNIT = ONE / 10n ** 7n;
+
+type Row = bigint[] | { fault: string; who: string };
 
 export function toDollars(n: bigint): number {
   return Number(n / 10n ** 12n) / 1e6;
@@ -58,9 +72,9 @@ export class Trial {
   }
 
   /** Each person's total for each amount, or the fault that spoils it. */
-  private shares(amounts: bigint[]): (bigint[] | { fault: string; who: string })[] {
+  private shares(amounts: number[]): Row[] {
     return this.engine
-      .sweep(this.program, this.inputs, this.now, this.book.moneyIn, amounts, this.watched)
+      .sweep(this.program, this.inputs, this.now, this.book.moneyIn, amounts.map(fromDollars), this.watched)
       .map((row) => {
         const totals = this.people.map(() => 0n);
         for (const [i, value] of row.entries()) {
@@ -71,19 +85,38 @@ export class Trial {
       });
   }
 
-  /** How far to look: until everyone is paid something, and then some. */
+  /** How far to draw: past the last bend, with everyone paid something. */
   reach(): number {
-    for (let top = 1000; top < 1e10; top *= 2) {
-      const [totals] = this.shares([fromDollars(top)]);
-      if (!Array.isArray(totals)) continue;
-      if (totals.every((n) => n > 0n)) return nice(top * 1.5);
-    }
-    return 1e6;
+    const rows = this.shares(LADDER);
+    const all = rows.findIndex((row) => Array.isArray(row) && row.every((n) => n > 0n));
+    const bends = bendsIn(LADDER, rows).map((bend) => bend.at);
+    // A deal that never settles, such as a curve, has no last bend.
+    const last = Math.max(0, ...bends.filter((i) => i < LADDER.length - 2));
+    const settles = !bends.includes(LADDER.length - 2);
+    const far = Math.max(1000, LADDER[Math.max(0, all)] * 1.5, settles ? LADDER[last] * 1.35 : 0);
+    return nice(Math.min(far, FARTHEST));
   }
 
   run(reach: number): Deal {
-    const tried = [...new Set([...evenly(reach, EVEN_STEPS), ...this.edges(reach)])].sort((a, b) => a - b);
-    const rows = this.shares(tried.map(fromDollars));
+    const seen = new Map<number, Row>();
+    const look = (amounts: number[]) => {
+      const fresh = [...new Set(amounts)].filter((n) => !seen.has(n));
+      this.shares(fresh).forEach((row, i) => seen.set(fresh[i], row));
+    };
+    look([...evenly(reach, EVEN_STEPS), ...LADDER, ...this.edges()]);
+    let tried = rising(seen.keys());
+    let rows = tried.map((n) => seen.get(n)!);
+    for (let round = 0; round < ROUNDS; round++) {
+      const wide = bendsIn(tried, rows)
+        .flatMap(({ at, size }) => [{ from: at - 1, size }, { from: at, size }])
+        .filter(({ from }) => tried[from + 1] - tried[from] > 0.015)
+        .sort((a, b) => b.size - a.size)
+        .slice(0, MOST_BENDS * 2);
+      if (!wide.length) break;
+      look(wide.flatMap(({ from }) => between(tried[from], tried[from + 1])));
+      tried = rising(seen.keys());
+      rows = tried.map((n) => seen.get(n)!);
+    }
     const troubles = new Map<string, Trouble>();
     const note = (t: Trouble) => {
       const key = `${t.kind}:${t.who ?? ""}`;
@@ -96,8 +129,10 @@ export class Trial {
         before = null;
         continue;
       }
-      const over = row.reduce((a, b) => a + b, 0n) - fromDollars(tried[i]);
-      if (over > CENT) note({ at: tried[i], kind: "too-much", by: toDollars(over) });
+      // Counted as the contract counts it: whole units, and nobody pays in.
+      const out = row.reduce((sum, n) => sum + (n > 0n ? n / UNIT : 0n), 0n);
+      const over = out * UNIT - fromDollars(tried[i]);
+      if (over > 0n) note({ at: tried[i], kind: "too-much", by: toDollars(over) });
       for (const [p, share] of row.entries()) {
         const fall = before ? before[p] - share : 0n;
         if (fall > CENT) note({ at: tried[i], kind: "falls", who: this.people[p], by: toDollars(fall) });
@@ -105,7 +140,7 @@ export class Trial {
       before = row;
     }
     const amounts = evenly(reach, DRAWN);
-    const drawn = this.shares(amounts.map(fromDollars));
+    const drawn = this.shares(amounts);
     return {
       amounts,
       people: this.people,
@@ -116,16 +151,48 @@ export class Trial {
   }
 
   /** Deals break at their own numbers, so try just below, at and above each. */
-  private edges(reach: number): number[] {
-    const found = new Set<number>();
+  private edges(): number[] {
+    const found: number[] = [];
     for (const text of this.book.cells.values()) {
-      for (const [word] of text.replace(/\$?[A-Z]{1,2}\$?\d+/g, "").matchAll(/\d+(\.\d+)?/g)) {
+      for (const [word] of text.replace(/\$?[A-Z]{1,3}\$?\d+/g, "").matchAll(/\d+(\.\d+)?/g)) {
         const n = Number(word);
-        if (n >= 1 && n <= reach) for (const step of [-0.01, 0, 0.01]) found.add(Math.round((n + step) * 100) / 100);
+        if (n >= 1 && n < FARTHEST) found.push(cents(n - 0.01), cents(n), cents(n + 0.01));
       }
     }
-    return [...found];
+    return found;
   }
+}
+
+/** Places where somebody's share of the next dollar changes, or a fault starts or ends. */
+function bendsIn(amounts: number[], rows: Row[]): { at: number; size: number }[] {
+  const slopes = (i: number): number[] | null => {
+    const [a, b] = [rows[i], rows[i + 1]];
+    if (!Array.isArray(a) || !Array.isArray(b)) return null;
+    return a.map((n, p) => toDollars(b[p] - n) / (amounts[i + 1] - amounts[i]));
+  };
+  const bends: { at: number; size: number }[] = [];
+  let before = rows.length > 1 ? slopes(0) : null;
+  for (let i = 1; i < amounts.length - 1; i++) {
+    const after = slopes(i);
+    if (before && after) {
+      const turn = Math.max(...after.map((s, p) => Math.abs(s - before![p])));
+      if (turn > BEND) bends.push({ at: i, size: turn * (amounts[i + 1] - amounts[i - 1]) });
+    } else if (before || after) bends.push({ at: i, size: Infinity });
+    before = after;
+  }
+  return bends;
+}
+
+function between(from: number, to: number): number[] {
+  return Array.from({ length: PIECES - 1 }, (_, i) => cents(from + ((to - from) * (i + 1)) / PIECES));
+}
+
+function rising(amounts: Iterable<number>): number[] {
+  return [...amounts].sort((a, b) => a - b);
+}
+
+function cents(n: number): number {
+  return Math.round(n * 100) / 100;
 }
 
 function faultOf(value: Value): string {
@@ -133,7 +200,7 @@ function faultOf(value: Value): string {
 }
 
 function evenly(reach: number, steps: number): number[] {
-  return Array.from({ length: steps + 1 }, (_, i) => Math.round((reach * i * 100) / steps) / 100);
+  return Array.from({ length: steps + 1 }, (_, i) => cents((reach * i) / steps));
 }
 
 /** Rounds up to 1, 1.5, 2, 3, 4, 5 or 8 times a power of ten. */

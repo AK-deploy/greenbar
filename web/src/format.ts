@@ -21,14 +21,14 @@ export function shortMoney(n: number): string {
 }
 
 /** How a cell shows on the sheet. `text` is what was typed there. */
-export function show(value: Value | undefined, text: string): string {
+export function show(value: Value | undefined, text: string, isMoney = false): string {
   if (!value) return "";
   switch (value.kind) {
     case "number": {
       // Typed percentages and dates show as typed.
       if (/^[^=].*%$|^\d{4}-\d\d-\d\d$/.test(text)) return text;
       const n = toDollars(value.n);
-      if (Math.abs(n) >= 1000) return (Number.isInteger(Math.round(n * 100) / 100) ? whole : cents).format(n);
+      if (isMoney || Math.abs(n) >= 1000) return (Number.isInteger(Math.round(n * 100) / 100) ? whole : cents).format(n);
       return loose.format(n).replace(/^-/, "−");
     }
     case "logical":

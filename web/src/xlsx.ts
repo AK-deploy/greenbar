@@ -2,7 +2,7 @@
 import * as XLSX from "xlsx";
 import { isFormula } from "./book.ts";
 import { pos, split, type Pos } from "./cells.ts";
-import { ONE, type Engine, type Value } from "./engine.ts";
+import { plain, type Engine, type Value } from "./engine.ts";
 
 export interface Workbook {
   cells: Map<Pos, string>;
@@ -56,7 +56,7 @@ export function agrees(got: Value | undefined, want: XLSX.CellObject): boolean {
   switch (want.t) {
     case "n": {
       if (got?.kind !== "number") return false;
-      const [a, b] = [Number(got.n) / Number(ONE), want.v as number];
+      const [a, b] = [Number(plain(got.n)), want.v as number];
       return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
     }
     case "b":
@@ -102,7 +102,7 @@ export function writeWorkbook(cells: Map<Pos, string>, tabs: string[], values: M
 function stored(value: Value | undefined): XLSX.CellObject {
   switch (value?.kind) {
     case "number":
-      return { t: "n", v: Number(value.n) / Number(ONE) };
+      return { t: "n", v: Number(plain(value.n)) };
     case "logical":
       return { t: "b", v: value.b };
     case "text":

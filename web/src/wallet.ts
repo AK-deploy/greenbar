@@ -23,8 +23,9 @@ async function openGuest(): Promise<Signer> {
   if (!exists) await server.fundAddress(key.publicKey());
   localStorage.setItem(GUEST, key.secret());
   const guest = keySigner(key);
-  wallet.value = { kind: "guest", signer: guest };
-  return guest;
+  // Freighter may have been connected while the account was opening.
+  wallet.value ??= { kind: "guest", signer: guest };
+  return wallet.value.signer;
 }
 
 export async function connectFreighter(): Promise<void> {

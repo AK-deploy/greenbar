@@ -7,7 +7,7 @@ import { amount, book, busy, deal, focusPerson, live, received, selected, setAmo
 interface Band {
   name: string;
   path: string;
-  /** Where the stripe is widest, for its name. */
+  /** Where the name starts: at the left of the widest part. */
   label: { x: number; y: number; height: number } | null;
 }
 
@@ -139,13 +139,13 @@ function layOut(deal: Deal, width: number, height: number): Band[] {
 function placeName(name: string, upper: number[], lower: number[], width: number, height: number): Band["label"] {
   const last = upper.length - 1;
   for (let size = 30; size >= 11; size -= 1) {
-    const span = Math.ceil(((name.length * size * LONGEST_NAME + 20) / width) * last);
+    const span = Math.ceil(((name.length * size * LONGEST_NAME + 24) / width) * last);
     let best: { x: number; y: number; room: number } | null = null;
     for (let i = 0; i + span <= last; i += 2) {
       const [top, bottom] = [Math.max(...upper.slice(i, i + span + 1)), Math.min(...lower.slice(i, i + span + 1))];
       const room = (bottom - top) * height;
       if (room > size * 1.25 && (!best || room > best.room + 1)) {
-        best = { x: ((i + span / 2) / last) * width, y: ((top + bottom) / 2) * height, room };
+        best = { x: (i / last) * width + 12, y: ((top + bottom) / 2) * height, room };
       }
     }
     if (best) return { x: best.x, y: best.y, height: size };

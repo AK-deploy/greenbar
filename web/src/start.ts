@@ -1,5 +1,6 @@
 /** Loads the engine, then whatever the address bar or a dropped file asks for. */
 import { StrKey } from "@stellar/stellar-sdk";
+import { signer } from "./wallet.ts";
 import { Engine } from "./engine.ts";
 import { book, engine, live, openAddress, openSample, openWorkbook, problem, values } from "./state.ts";
 
@@ -8,6 +9,8 @@ export async function start(): Promise<void> {
   engine.value = await Engine.load(bytes);
   follow();
   addEventListener("popstate", follow);
+  // Opening an account takes a few seconds, so start as soon as someone touches the page.
+  addEventListener("pointerdown", () => void signer().catch(() => {}), { once: true });
   addEventListener("dragover", (e) => e.preventDefault());
   addEventListener("drop", (e) => {
     e.preventDefault();

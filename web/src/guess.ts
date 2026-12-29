@@ -1,6 +1,6 @@
 /** Finds the money cell and the people in a sheet nobody has marked yet. */
 import type { Book } from "./book.ts";
-import { isFormula, isNumber, labelOf } from "./book.ts";
+import { isFormula, isNumber, labelOf, namesOf } from "./book.ts";
 import { split, type Pos } from "./cells.ts";
 import type { Engine } from "./engine.ts";
 
@@ -52,11 +52,12 @@ export function guess(engine: Engine, cells: Map<Pos, string>, tabs: string[], p
     (a, b) => Number(headed(b)) - Number(headed(a)) || b.length - a.length,
   );
   if (!column) return null;
+  const names = namesOf(cells, column);
   return {
     cells,
     tabs,
     moneyIn: best.at,
-    payouts: column.sort((a, b) => a - b).map((cell) => ({ cell, to: labelOf(cells, cell)! })),
+    payouts: column.sort((a, b) => a - b).map((cell) => ({ cell, to: names.get(cell)! })),
     editors: new Map(),
   };
 }

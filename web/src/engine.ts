@@ -208,3 +208,10 @@ class Reader {
     }
   }
 }
+
+/** An 18-place number as someone would type it. */
+export function plain(n: bigint): string {
+  const digits = (n < 0n ? -n : n).toString().padStart(19, "0");
+  const text = `${digits.slice(0, -18)}.${digits.slice(-18)}`.replace(/\.?0+$/, "");
+  return n < 0n ? `-${text}` : text;
+}
