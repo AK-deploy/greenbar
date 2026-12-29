@@ -36,3 +36,10 @@ test("a formula the engine cannot run becomes Excel's last answer, and is report
   expect(book.frozen.map(toA1)).toEqual(["A2"]);
   expect(book.cells.get(fromA1("A3"))).toBe("=A1*2");
 });
+
+test("a typo spoils its own cell and what needs it, and nothing else", () => {
+  const cells = new Map([["A1", "10"], ["A2", "=banana("], ["A3", "=A1*2"], ["A4", "=A2+1"]].map(([at, text]) => [fromA1(at), text]));
+  const values = engine.run(engine.salvage(cells, ["Sheet1"])!, new Map(), 0);
+  expect(values.get(fromA1("A3"))).toEqual({ kind: "number", n: 20n * 10n ** 18n });
+  expect(["A2", "A4"].map((at) => values.get(fromA1(at))?.kind)).toEqual(["fault", "fault"]);
+});

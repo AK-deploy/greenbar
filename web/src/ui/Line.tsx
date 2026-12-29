@@ -4,7 +4,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { isFormula, isNumber } from "../book.ts";
 import { split, toA1, pos } from "../cells.ts";
 import { addresses, book, busy, edit, live, markMoney, selected, setAddress, toggleEditor, togglePayout, values } from "../state.ts";
-import { shortAddress } from "../format.ts";
+import { EXPLORER, shortAddress } from "../format.ts";
 import { filledIn } from "../trace.ts";
 import { Icon } from "./icons.tsx";
 
@@ -63,18 +63,18 @@ export function Line() {
         <>
           <button class="chip" onClick={() => markMoney(at)}><Icon name="money" size={16} />Money in</button>
           <button class={`chip ${mine ? "on" : ""}`} aria-pressed={mine} onClick={() => toggleEditor(at)}>
-            <Icon name="pen" size={16} />Can change
+            <Icon name="pen" size={16} />Can be retyped
           </button>
         </>
       )}
-      {live.value && mine && <span class="chip"><Icon name="pen" size={16} />Can change</span>}
+      {live.value && mine && <span class="chip"><Icon name="pen" size={16} />Can be retyped</span>}
       {!isMoney && !live.value && (isFormula(text) || payout) && (
         <button class={`chip ${payout ? "on" : ""}`} aria-pressed={!!payout} onClick={() => togglePayout(at)}>
           <Icon name="person" size={16} />{payout ? payout.to : "Pay this"}
         </button>
       )}
       {payout && (live.value && address ? (
-        <a class="chip" href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">
+        <a class="chip" href={`${EXPLORER}/account/${address}`} target="_blank" rel="noreferrer">
           <Icon name="link" size={16} />{shortAddress(address)}
         </a>
       ) : (
@@ -82,7 +82,7 @@ export function Line() {
           class="address"
           key={payout.to}
           aria-label={`Address of ${payout.to}`}
-          placeholder="Test account"
+          placeholder="Stellar address"
           value={address ?? ""}
           onChange={(e) => {
             const typed = e.currentTarget.value.trim();

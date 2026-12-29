@@ -7,7 +7,7 @@ Drop in the spreadsheet your deal is already written in. It becomes a Stellar co
 **Try it:** https://greenbar-pays.pages.dev (no wallet or sign-up, about a minute)
 
 1. Pull the bar, or type an amount.
-2. Press **Make it pay**. The sheet goes on Stellar testnet as its own contract.
+2. Press **Publish on Stellar**. The sheet goes on Stellar testnet as its own contract.
 3. Press **Pay**. Play dollars reach the contract and leave for each person in the same transaction. Pull further and pay again to see the deal bend.
 
 Or open [a sheet that is already live](https://greenbar-pays.pages.dev/#CBTEBULZC4EYC45XXQXAY6AA4DTD4DR3G5FBGLCJRB45V2YHK6ZE3572), or press **Yours** and pick an `.xlsx`.

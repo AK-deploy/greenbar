@@ -13,6 +13,7 @@ export type Built = { ok: true; program: Uint8Array } | { ok: false; at: Pos; wh
 /** Numbers carry 18 decimal places. */
 export const ONE = 10n ** 18n;
 
+const LOST = "=#N/A";
 const FAULTS = ["#DIV/0!", "#VALUE!", "#REF!", "#NUM!", "#N/A"];
 
 interface Exports {
@@ -46,6 +47,19 @@ export class Engine {
     const r = this.call("build", out);
     if (r.u8() === 1) return { ok: true, program: r.rest() };
     return { ok: false, at: r.u32(), why: new TextDecoder().decode(r.rest()) };
+  }
+
+  /** Builds what can be built: a cell that cannot be read counts as `#N/A`, and
+   *  so does whatever needs it. */
+  salvage(cells: Map<Pos, string>, tabs: string[]): Uint8Array | null {
+    const left = new Map(cells);
+    for (let tries = 0; tries < 50; tries++) {
+      const result = this.build(left, tabs);
+      if (result.ok) return result.program;
+      if (left.get(result.at) === LOST) return null;
+      left.set(result.at, LOST);
+    }
+    return null;
   }
 
   run(program: Uint8Array, inputs: Map<Pos, bigint>, now: number): Map<Pos, Value> {

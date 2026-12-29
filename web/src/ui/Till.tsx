@@ -1,15 +1,13 @@
 /** The big number, the one button, and whether the deal holds. */
 import type { Trouble } from "../deal.ts";
-import { money, shortAddress, shortMoney } from "../format.ts";
+import { EXPLORER, money, shortAddress } from "../format.ts";
 import {
-  addMoney, amount, askEveryone, book, built, busy, changed, deal, likeExcel, live, pay, payments, problem, publish, received,
-  setAmount, undo, votes,
+  amount, askEveryone, book, built, busy, changed, deal, likeExcel, live, more, pay, problem, publish, received, setAmount, sound,
+  undo, votes,
 } from "../state.ts";
 import { saveFile } from "../start.ts";
 import { toA1 } from "../cells.ts";
 import { Icon } from "./icons.tsx";
-
-const EXPLORER = "https://stellar.expert/explorer/testnet";
 
 export function Till() {
   const sheet = live.value;
@@ -45,11 +43,6 @@ export function Till() {
             </button>
           </>
         )}
-        {payments.value[0] && (
-          <a href={`${EXPLORER}/tx/${payments.value[0].hash}`} target="_blank" rel="noreferrer">
-            <Icon name="check" size={16} />{shortMoney(payments.value[0].amount)}
-          </a>
-        )}
         <button class="quiet" onClick={() => void saveFile()}><Icon name="save" size={16} />Excel</button>
       </p>
     </section>
@@ -59,26 +52,21 @@ export function Till() {
 /** The one thing to do next. */
 function Main() {
   if (busy.value) return <button class="main" disabled><Dots label={busy.value} /></button>;
-  if (!live.value) {
-    // A falling share is a warning; the other troubles would stop the sheet from paying.
-    const stuck = deal.value?.troubles.some((t) => t.kind !== "falls");
-    const ready = built.value?.ok && book.value.payouts.length > 0 && !stuck;
-    return <button class="main" disabled={!ready} onClick={publish}>Make it pay</button>;
-  }
+  if (!live.value) return <button class="main" disabled={!sound.value} onClick={publish}>Publish on Stellar</button>;
   if (changed.value) {
     const { yes, all, mine } = votes.value!;
     return (
       <div class="ask">
-        <button class="main" disabled={!mine || !built.value?.ok} onClick={askEveryone}>
+        <button class="main" disabled={!mine || !sound.value} onClick={askEveryone}>
           {yes ? "Agree" : `Ask all ${all}`}
         </button>
         {yes ? <span>{yes} of {all}</span> : <button class="quiet" onClick={undo}><Icon name="back" />Undo</button>}
       </div>
     );
   }
-  const more = amount.value - received.value;
-  if (more <= 0) return <button class="main again" onClick={addMoney}>Add money</button>;
-  return <button class="main" onClick={pay}>Pay {money(more)}</button>;
+  const due = amount.value - received.value;
+  if (due > 0) return <button class="main" onClick={pay}>Pay {money(due)}</button>;
+  return <button class="main again" onClick={() => setAmount(received.value + more.value)}>Add {money(more.value)}</button>;
 }
 
 function LikeExcel({ same, formulas, frozen }: { same: number; formulas: number; frozen: number }) {
@@ -108,7 +96,7 @@ function Verdict() {
       </button>
     );
   }
-  return <p class="good"><Icon name="check" size={16} />{shape.tried.toLocaleString("en-US")} amounts tried</p>;
+  return <p class="good"><Icon name="check" size={16} />Adds up at {shape.tried.toLocaleString("en-US")} amounts</p>;
 }
 
 function words(t: Trouble): string {

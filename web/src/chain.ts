@@ -8,6 +8,7 @@ import {
   Operation,
   SorobanDataBuilder,
   StrKey,
+  type Transaction,
   TransactionBuilder,
   hash,
   rpc,
@@ -77,6 +78,49 @@ export function explain(error: string): string {
   return (code && WORDS[Number(code)]) || error.split("\n")[0].slice(0, 120);
 }
 
+/** The network's own errors arrive as bare objects. */
+function asError(error: unknown): Error {
+  if (error instanceof Error) return error;
+  const said = (error as { message?: unknown } | null)?.message;
+  return new Error(typeof said === "string" && said ? said : "Stellar did not answer");
+}
+
+export const pause = { ms: 700 };
+const wait = () => new Promise((done) => setTimeout(done, pause.ms));
+
+/** Asks again when an answer goes missing. Asking twice changes nothing on the network. */
+async function steady<T>(question: () => Promise<T>, tries = 5): Promise<T> {
+  for (let left = tries - 1; ; left--) {
+    try {
+      return await question();
+    } catch (error) {
+      if (left <= 0) throw asError(error);
+      await wait();
+    }
+  }
+}
+
+/** Seconds the network has to take a transaction. After that it never will. */
+const GOOD_FOR = 60;
+
+/** Hands in a signed transaction and waits to hear what became of it. The same
+ *  signed transaction can be handed in again, because it only ever counts once. */
+async function deliver(signed: Transaction): Promise<{ hash: string; ledger: number; value?: xdr.ScVal }> {
+  const hash = toHex(signed.hash());
+  const ends = Date.now() + (GOOD_FOR + 10) * 1000;
+  for (let taken = false; Date.now() < ends; await wait()) {
+    if (!taken) {
+      const sent = await server.sendTransaction(signed).catch(() => null);
+      if (sent?.status === "ERROR") throw new Error("Stellar refused it. Try again");
+      taken = sent?.status === "PENDING" || sent?.status === "DUPLICATE";
+    }
+    const found = await server.getTransaction(hash).catch(() => null);
+    if (found?.status === "SUCCESS") return { hash, ledger: found.ledger, value: found.returnValue };
+    if (found?.status === "FAILED") throw new Error("The transaction failed");
+  }
+  throw new Error("Stellar was too busy. Try again");
+}
+
 /** Room for a call that runs after others have changed the same entry. */
 const SLACK = { instructions: 3_000_000, bytes: 4_000, fee: 1_000_000 };
 
@@ -87,17 +131,17 @@ export async function send(
   slack = false,
   data?: xdr.SorobanTransactionData,
 ): Promise<Receipt> {
-  const account = await server.getAccount(signer.address);
+  const account = await steady(() => server.getAccount(signer.address));
   const builder = new TransactionBuilder(account, {
     fee: String(Number(BASE_FEE) * 100),
     networkPassphrase: PASSPHRASE,
-  }).setTimeout(60);
+  }).setTimeout(GOOD_FOR);
   for (const op of operations) builder.addOperation(op);
   if (data) builder.setSorobanData(data);
   let tx = builder.build();
   let instructions: number | undefined;
   if (operations.length === 1 && isContractCall(tx.operations[0].type)) {
-    const simulation = await server.simulateTransaction(tx);
+    const simulation = await steady(() => server.simulateTransaction(tx));
     if (rpc.Api.isSimulationError(simulation)) throw new Error(explain(simulation.error));
     const { resources, resourceFee } = simulation.transactionData.build();
     instructions = Number(resources.instructions);
@@ -114,12 +158,8 @@ export async function send(
     tx = rpc.assembleTransaction(tx, simulation).build();
   }
   for (const key of also) tx.sign(key);
-  const signed = TransactionBuilder.fromXDR(await signer.sign(tx.toXDR()), PASSPHRASE);
-  const sent = await server.sendTransaction(signed);
-  if (sent.status === "ERROR") throw new Error("Stellar refused the transaction");
-  const done = await server.pollTransaction(sent.hash, { attempts: 40, sleepStrategy: () => 700 });
-  if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new Error("The transaction failed");
-  return { hash: sent.hash, ledger: done.ledger, value: done.returnValue, instructions };
+  const signed = TransactionBuilder.fromXDR(await signer.sign(tx.toXDR()), PASSPHRASE) as Transaction;
+  return { ...(await deliver(signed)), instructions };
 }
 
 function isContractCall(type: string): boolean {
@@ -131,9 +171,9 @@ async function simulate(operation: xdr.Operation): Promise<xdr.ScVal> {
   const reader = new Account(StrKey.encodeEd25519PublicKey(new Uint8Array(32)), "0");
   const tx = new TransactionBuilder(reader, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(operation)
-    .setTimeout(60)
+    .setTimeout(GOOD_FOR)
     .build();
-  const simulation = await server.simulateTransaction(tx);
+  const simulation = await steady(() => server.simulateTransaction(tx));
   if (rpc.Api.isSimulationError(simulation)) throw new Error(explain(simulation.error));
   return simulation.result!.retval;
 }

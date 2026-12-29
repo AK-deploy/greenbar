@@ -58,6 +58,8 @@ export const problem = signal<string | null>(null);
 /** Whether there is a sheet to show yet: a shared link takes a second to read. */
 export const ready = signal(false);
 export const payments = signal<Payment[]>([]);
+/** Everyone who said yes to the change that has just taken hold. */
+export const agreed = signal<string[] | null>(null);
 /** How an opened workbook compares with the answers Excel saved in it. */
 export const likeExcel = signal<{ same: number; formulas: number; frozen: number } | null>(null);
 const reachWanted = signal(0);
@@ -66,19 +68,24 @@ const now = Math.floor(Date.now() / 1000);
 
 export const built = computed(() => engine.value?.build(book.value.cells, book.value.tabs) ?? null);
 
+/** The sheet as far as it can be worked out, broken cells and all. */
+const program = computed(() => {
+  const b = built.value;
+  if (!b) return null;
+  return b.ok ? b.program : engine.value!.salvage(book.value.cells, book.value.tabs);
+});
+
 const typed = computed(() => live.value?.state.inputs ?? new Map<Pos, bigint>());
 
 export const values = computed<Map<Pos, Value>>(() => {
-  const b = built.value;
-  if (!b?.ok) return new Map();
+  if (!program.value) return new Map();
   const inputs = new Map(typed.value).set(book.value.moneyIn, fromDollars(amount.value));
-  return engine.value!.run(b.program, inputs, now);
+  return engine.value!.run(program.value, inputs, now);
 });
 
 const trial = computed(() => {
-  const b = built.value;
-  if (!b?.ok || !book.value.payouts.length) return null;
-  return new Trial(engine.value!, b.program, book.value, typed.value, now);
+  if (!program.value || !book.value.payouts.length) return null;
+  return new Trial(engine.value!, program.value, book.value, typed.value, now);
 });
 
 const reach = computed(() => Math.max(trial.value?.reach() ?? 1000, reachWanted.value));
@@ -99,6 +106,11 @@ export const paid = computed(() => {
 });
 
 export const people = computed(() => peopleOf(book.value));
+
+/** Whether the sheet on the page could pay people. A falling share is only a warning. */
+export const sound = computed(
+  () => !!built.value?.ok && book.value.payouts.length > 0 && !deal.value?.troubles.some((t) => t.kind !== "falls"),
+);
 
 /** Whether the page shows something other than the sheet on the network. */
 export const changed = computed(() => !!live.value && book.value !== live.value.book);
@@ -130,12 +142,20 @@ export function setAmount(n: number): void {
   amount.value = wanted;
 }
 
-/** Pulls the slider on by about a tenth of the drawing. */
-export function addMoney(): void {
-  setAmount(received.value + nice(reach.value / 10));
-}
+/** A next payment to suggest: about a tenth of the drawing. */
+export const more = computed(() => nice(reach.value / 10));
 
+/** Samples this visitor has put on the network, by the address they went to. */
+const homes = new Map<string, string>();
+
+/** Shows a sample, or where it lives once it has been published. Picking the one
+ *  already on the page starts it afresh. */
 export function openSample(id: string): void {
+  const home = homes.get(id);
+  if (home && home !== live.value?.address) {
+    void openAddress(home);
+    return;
+  }
   const next = samples.find((s) => s.id === id)!;
   const { cells, moneyIn, payouts, retype } = next;
   show({ cells, moneyIn, payouts, tabs: ["Sheet1"], editors: new Map(retype.map((at) => [at, ME])) }, next.start);
@@ -149,6 +169,7 @@ function show(next: Book, start: number): void {
     addresses.value = new Map();
     live.value = null;
     payments.value = [];
+    agreed.value = null;
     selected.value = null;
     sampleId.value = null;
     problem.value = null;
@@ -164,8 +185,9 @@ function show(next: Book, start: number): void {
 export function openWorkbook({ cells, tabs, same, formulas, frozen }: Workbook): void {
   const result = engine.value!.build(cells, tabs);
   const marked = result.ok ? guess(engine.value!, cells, tabs, result.program) : null;
-  show(marked ?? { cells, tabs, moneyIn: cells.keys().next().value ?? 0, payouts: [], editors: new Map() }, 0);
-  setAmount(reach.value * 0.6);
+  const next = marked ?? { cells, tabs, moneyIn: cells.keys().next().value ?? 0, payouts: [], editors: new Map() };
+  show(next, 0);
+  setAmount(Number(next.cells.get(next.moneyIn)) || reach.value * 0.6);
   selected.value = book.value.payouts[0]?.cell ?? null;
   likeExcel.value = { same, formulas, frozen: frozen.length };
 }
@@ -252,7 +274,7 @@ async function work<T>(label: string, job: () => Promise<T>): Promise<T | undefi
   try {
     return await job();
   } catch (error) {
-    problem.value = error instanceof Error ? error.message : String(error);
+    problem.value = error instanceof Error ? error.message : "Something went wrong. Try again";
   } finally {
     busy.value = null;
   }
@@ -273,6 +295,7 @@ export function publish(): Promise<void> {
       addresses.value = all;
       live.value = { address: made.address, state, book: book.value, proposal: null };
     });
+    if (sampleId.value) homes.set(sampleId.value, made.address);
     history.pushState(null, "", `#${made.address}`);
   }) as Promise<void>;
 }
@@ -308,7 +331,9 @@ export function askEveryone(): Promise<void> {
     const last = others.pop();
     await Promise.all(others.map((by) => chain.agree(by, sheet.address, id, true)));
     if (last) await chain.agree(last, sheet.address, id);
+    const names = peopleOf(sheet.book);
     await load(sheet.address);
+    if (!live.value!.proposal) agreed.value = names;
   }) as Promise<void>;
 }
 
@@ -328,6 +353,7 @@ export function pay(): Promise<void> {
     const state = await chain.readState(sheet.address);
     batch(() => {
       live.value = { ...sheet, state };
+      agreed.value = null;
       payments.value = [{ hash: receipt.hash, amount: more, sent, book: sheet.book }, ...payments.value];
       amount.value = Number(state.received) / 10 ** state.decimals;
     });
@@ -354,6 +380,7 @@ async function load(address: string): Promise<void> {
   batch(() => {
     addresses.value = known;
     payments.value = kept;
+    sampleId.value = [...homes].find(([, home]) => home === address)?.[0] ?? null;
     live.value = { address, state, book: current, proposal: next };
     selected.value ??= book.value.payouts[0].cell;
   });

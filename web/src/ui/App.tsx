@@ -4,6 +4,7 @@ import { samples } from "../samples.ts";
 import { openFile } from "../start.ts";
 import { Icon } from "./icons.tsx";
 import { Line } from "./Line.tsx";
+import { News } from "./News.tsx";
 import { Sheet } from "./Sheet.tsx";
 import { Stripes } from "./Stripes.tsx";
 import { Dots, Till } from "./Till.tsx";
@@ -39,6 +40,7 @@ export function App() {
       {ready.value ? (
         <main>
           <Till />
+          <News />
           <Stripes />
           <Line />
           <Sheet />

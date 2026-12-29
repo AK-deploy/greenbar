@@ -46,3 +46,5 @@ export function show(value: Value | undefined, text: string, isMoney = false): s
 export function shortAddress(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
+
+export const EXPLORER = "https://stellar.expert/explorer/testnet";
