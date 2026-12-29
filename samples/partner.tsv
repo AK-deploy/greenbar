@@ -1,0 +1,25 @@
+A1	Partner deal
+A3	Money in
+B3	0
+A5	Sales from
+B5	Partner keeps
+C5	Step
+A6	0
+B6	10%
+C6	=B6
+A7	50000
+B7	15%
+C7	=B7-B6
+A8	200000
+B8	20%
+C8	=B8-B7
+A10	Who
+B10	Gets
+A11	Tax account
+B11	=B3*18%
+A12	Partner
+B12	=SUMPRODUCT((B3>A6:A8)*(B3-A6:A8)*C6:C8)
+A13	Referrer
+B13	=MIN(5000,B3*2%)
+A14	Us
+B14	=B3-SUM(B11:B13)

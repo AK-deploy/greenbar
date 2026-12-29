@@ -70,34 +70,34 @@ fn a_film_pays_everyone_in_order() {
     let p: std::vec::Vec<Address> = (0..8).map(|_| w.person()).collect();
     let [agent, sales, bank, investors, crew, director, actor, producer] = &p[..] else { panic!() };
     let film = sheet(&w.env, FILM, "B3", &[
-        ("E6", agent), ("E7", sales), ("E8", sales), ("E9", bank), ("E10", investors),
-        ("E11", crew), ("E14", investors), ("E15", director), ("E16", actor), ("E17", producer),
+        ("E6", agent), ("E7", sales), ("E8", bank), ("E9", investors), ("E10", crew),
+        ("E13", investors), ("E14", director), ("E15", actor), ("E16", producer),
     ]);
     let c = w.open(&film);
 
     // $250,000: the agents take their cut, the bank gets the rest, nobody else is reached.
     c.pay(&w.payer, &(250_000 * DOLLAR));
     assert_eq!(w.has(agent), 2_500 * DOLLAR);
-    assert_eq!(w.has(sales), (37_125 + 75_000) * DOLLAR);
-    assert_eq!(w.has(bank), 135_375 * DOLLAR);
+    assert_eq!(w.has(sales), 37_125 * DOLLAR);
+    assert_eq!(w.has(bank), 210_375 * DOLLAR);
     assert_eq!(w.has(investors), 0);
 
     // $2,750,000 more, sent straight to the address and settled by a stranger.
     TokenClient::new(&w.env, &w.token).transfer(&w.payer, &c.address, &(2_750_000 * DOLLAR));
     c.settle();
-    // By hand: 3,000,000 - 30,000 - 445,500 - 75,000 - 432,000 - 720,000 - 90,000 = 1,207,500.
+    // By hand: 3,000,000 - 30,000 - 445,500 - 432,000 - 720,000 - 90,000 = 1,282,500 of profit.
     assert_eq!(w.has(bank), 432_000 * DOLLAR);
     assert_eq!(w.has(crew), 90_000 * DOLLAR);
-    assert_eq!(w.has(investors), (720_000 + 603_750) * DOLLAR);
-    assert_eq!(w.has(director), 120_750 * DOLLAR);
-    assert_eq!(w.has(actor), 65_562 * DOLLAR + DOLLAR / 2);
-    assert_eq!(w.has(producer), 417_437 * DOLLAR + DOLLAR / 2);
+    assert_eq!(w.has(investors), (720_000 + 641_250) * DOLLAR);
+    assert_eq!(w.has(director), 128_250 * DOLLAR);
+    assert_eq!(w.has(actor), 71_187 * DOLLAR + DOLLAR / 2);
+    assert_eq!(w.has(producer), 441_812 * DOLLAR + DOLLAR / 2);
     assert_eq!(w.has(&c.address), 0);
 
     // Nothing new came in, so nothing goes out.
     assert!(c.settle().is_empty());
     assert_eq!(c.state().received, 3_000_000 * DOLLAR);
-    assert_eq!(c.values(&(3_000_000 * DOLLAR)).get(at("E13")), Some(CellValue::Number(1_207_500 * ONE)));
+    assert_eq!(c.values(&(3_000_000 * DOLLAR)).get(at("E12")), Some(CellValue::Number(1_282_500 * ONE)));
     assert_eq!(c.sheet(), film);
 }
 
@@ -134,6 +134,23 @@ fn a_falling_share_is_not_clawed_back() {
     s.pay(&w.payer, &(60 * DOLLAR));
     assert_eq!((w.has(&a), w.has(&b)), (60 * DOLLAR, 0));
     assert_eq!(w.has(&s.address), 60 * DOLLAR);
+}
+
+#[test]
+fn a_shortfall_follows_the_order_of_the_sheet() {
+    let w = World::new();
+    let (first, second, third) = (w.person(), w.person(), w.person());
+    // Past 100 the third person's share drops from 50 to 10 and the others gain.
+    let tsv = "A1\t0\nA2\t1000000000\nB1\t=A1*IF(A1>100/10^7,45%,25%)\nB2\t=A1*IF(A1>100/10^7,45%,25%)\nB3\t=A1-B1-B2";
+    let s = w.open(&sheet(&w.env, tsv, "A1", &[("B1", &first), ("B2", &second), ("B3", &third)]));
+    s.pay(&w.payer, &100);
+    assert_eq!((w.has(&first), w.has(&second), w.has(&third)), (25, 25, 50));
+    // At 120 they should have 54, 54 and 12, but the third has had 50 already.
+    s.pay(&w.payer, &20);
+    assert_eq!((w.has(&first), w.has(&second), w.has(&third)), (45, 25, 50));
+    // At 500 everyone is square again: 225, 225 and 50.
+    s.pay(&w.payer, &380);
+    assert_eq!((w.has(&first), w.has(&second), w.has(&third)), (225, 225, 50));
 }
 
 #[test]

@@ -280,7 +280,7 @@
                             "u32": 2048
                           },
                           "val": {
-                            "string": "Money in so far"
+                            "string": "Money in"
                           }
                         },
                         {
@@ -408,7 +408,7 @@
                             "u32": 7168
                           },
                           "val": {
-                            "string": "Sales costs"
+                            "string": "Bank"
                           }
                         },
                         {
@@ -416,7 +416,15 @@
                             "u32": 7169
                           },
                           "val": {
-                            "string": "75000"
+                            "string": "400000"
+                          }
+                        },
+                        {
+                          "key": {
+                            "u32": 7170
+                          },
+                          "val": {
+                            "string": "8%"
                           }
                         },
                         {
@@ -424,7 +432,7 @@
                             "u32": 7171
                           },
                           "val": {
-                            "string": "=B8"
+                            "string": "=B8*(1+C8)"
                           }
                         },
                         {
@@ -448,7 +456,7 @@
                             "u32": 8192
                           },
                           "val": {
-                            "string": "Bank"
+                            "string": "Investors"
                           }
                         },
                         {
@@ -456,7 +464,7 @@
                             "u32": 8193
                           },
                           "val": {
-                            "string": "400000"
+                            "string": "600000"
                           }
                         },
                         {
@@ -464,7 +472,7 @@
                             "u32": 8194
                           },
                           "val": {
-                            "string": "8%"
+                            "string": "20%"
                           }
                         },
                         {
@@ -496,7 +504,7 @@
                             "u32": 9216
                           },
                           "val": {
-                            "string": "Investors"
+                            "string": "Crew"
                           }
                         },
                         {
@@ -504,15 +512,7 @@
                             "u32": 9217
                           },
                           "val": {
-                            "string": "600000"
-                          }
-                        },
-                        {
-                          "key": {
-                            "u32": 9218
-                          },
-                          "val": {
-                            "string": "20%"
+                            "string": "90000"
                           }
                         },
                         {
@@ -520,7 +520,7 @@
                             "u32": 9219
                           },
                           "val": {
-                            "string": "=B10*(1+C10)"
+                            "string": "=B10"
                           }
                         },
                         {
@@ -541,47 +541,7 @@
                         },
                         {
                           "key": {
-                            "u32": 10240
-                          },
-                          "val": {
-                            "string": "Crew"
-                          }
-                        },
-                        {
-                          "key": {
-                            "u32": 10241
-                          },
-                          "val": {
-                            "string": "90000"
-                          }
-                        },
-                        {
-                          "key": {
-                            "u32": 10243
-                          },
-                          "val": {
-                            "string": "=B11"
-                          }
-                        },
-                        {
-                          "key": {
-                            "u32": 10244
-                          },
-                          "val": {
-                            "string": "=MIN(F10,D11)"
-                          }
-                        },
-                        {
-                          "key": {
-                            "u32": 10245
-                          },
-                          "val": {
-                            "string": "=F10-E11"
-                          }
-                        },
-                        {
-                          "key": {
-                            "u32": 12288
+                            "u32": 11264
                           },
                           "val": {
                             "string": "Profit"
@@ -589,15 +549,15 @@
                         },
                         {
                           "key": {
-                            "u32": 12292
+                            "u32": 11268
                           },
                           "val": {
-                            "string": "=F11"
+                            "string": "=F10"
                           }
                         },
                         {
                           "key": {
-                            "u32": 13312
+                            "u32": 12288
                           },
                           "val": {
                             "string": "Investors"
@@ -605,7 +565,7 @@
                         },
                         {
                           "key": {
-                            "u32": 13314
+                            "u32": 12290
                           },
                           "val": {
                             "string": "50%"
@@ -613,15 +573,15 @@
                         },
                         {
                           "key": {
-                            "u32": 13316
+                            "u32": 12292
                           },
                           "val": {
-                            "string": "=E13*C14"
+                            "string": "=E12*C13"
                           }
                         },
                         {
                           "key": {
-                            "u32": 14336
+                            "u32": 13312
                           },
                           "val": {
                             "string": "Director"
@@ -629,7 +589,7 @@
                         },
                         {
                           "key": {
-                            "u32": 14338
+                            "u32": 13314
                           },
                           "val": {
                             "string": "10%"
@@ -637,15 +597,15 @@
                         },
                         {
                           "key": {
-                            "u32": 14340
+                            "u32": 13316
                           },
                           "val": {
-                            "string": "=E13*C15"
+                            "string": "=E12*C14"
                           }
                         },
                         {
                           "key": {
-                            "u32": 15360
+                            "u32": 14336
                           },
                           "val": {
                             "string": "Lead actor"
@@ -653,7 +613,7 @@
                         },
                         {
                           "key": {
-                            "u32": 15362
+                            "u32": 14338
                           },
                           "val": {
                             "string": "5%"
@@ -661,15 +621,15 @@
                         },
                         {
                           "key": {
-                            "u32": 15364
+                            "u32": 14340
                           },
                           "val": {
-                            "string": "=E13*C16+MAX(0,E13-1000000)*2.5%"
+                            "string": "=E12*C15+MAX(0,E12-1000000)*2.5%"
                           }
                         },
                         {
                           "key": {
-                            "u32": 16384
+                            "u32": 15360
                           },
                           "val": {
                             "string": "Producer"
@@ -677,26 +637,10 @@
                         },
                         {
                           "key": {
-                            "u32": 16388
+                            "u32": 15364
                           },
                           "val": {
-                            "string": "=E13-SUM(E14:E16)"
-                          }
-                        },
-                        {
-                          "key": {
-                            "u32": 18432
-                          },
-                          "val": {
-                            "string": "Paid out"
-                          }
-                        },
-                        {
-                          "key": {
-                            "u32": 18436
-                          },
-                          "val": {
-                            "string": "=SUM(E6:E11,E14:E17)"
+                            "string": "=E12-SUM(E13:E15)"
                           }
                         }
                       ]
@@ -779,7 +723,7 @@
                                 "symbol": "to"
                               },
                               "val": {
-                                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAK3IM"
+                                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4"
                               }
                             }
                           ]
@@ -799,7 +743,7 @@
                                 "symbol": "to"
                               },
                               "val": {
-                                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4"
+                                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
                               }
                             }
                           ]
@@ -819,7 +763,7 @@
                                 "symbol": "to"
                               },
                               "val": {
-                                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
+                                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARQG5"
                               }
                             }
                           ]
@@ -831,7 +775,7 @@
                                 "symbol": "cell"
                               },
                               "val": {
-                                "u32": 10244
+                                "u32": 12292
                               }
                             },
                             {
@@ -839,7 +783,7 @@
                                 "symbol": "to"
                               },
                               "val": {
-                                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARQG5"
+                                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
                               }
                             }
                           ]
@@ -859,7 +803,7 @@
                                 "symbol": "to"
                               },
                               "val": {
-                                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
+                                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAATYON"
                               }
                             }
                           ]
@@ -879,26 +823,6 @@
                                 "symbol": "to"
                               },
                               "val": {
-                                "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAATYON"
-                              }
-                            }
-                          ]
-                        },
-                        {
-                          "map": [
-                            {
-                              "key": {
-                                "symbol": "cell"
-                              },
-                              "val": {
-                                "u32": 15364
-                              }
-                            },
-                            {
-                              "key": {
-                                "symbol": "to"
-                              },
-                              "val": {
                                 "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVAX5"
                               }
                             }
@@ -911,7 +835,7 @@
                                 "symbol": "cell"
                               },
                               "val": {
-                                "u32": 16388
+                                "u32": 15364
                               }
                             },
                             {
@@ -997,7 +921,7 @@
                               "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAK3IM"
                             },
                             "val": {
-                              "i128": "5205000000000"
+                              "i128": "4455000000000"
                             }
                           },
                           {
@@ -1013,7 +937,7 @@
                               "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
                             },
                             "val": {
-                              "i128": "13237500000000"
+                              "i128": "13612500000000"
                             }
                           },
                           {
@@ -1029,7 +953,7 @@
                               "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAATYON"
                             },
                             "val": {
-                              "i128": "1207500000000"
+                              "i128": "1282500000000"
                             }
                           },
                           {
@@ -1037,7 +961,7 @@
                               "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVAX5"
                             },
                             "val": {
-                              "i128": "655625000000"
+                              "i128": "711875000000"
                             }
                           },
                           {
@@ -1045,7 +969,7 @@
                               "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXI7N"
                             },
                             "val": {
-                              "i128": "4174375000000"
+                              "i128": "4418125000000"
                             }
                           }
                         ]
@@ -1066,7 +990,7 @@
                               "symbol": "code"
                             },
                             "val": {
-                              "bytes": "00360000000000000e546865204c6f6e672046657272790000080000000f4d6f6e657920696e20736f206661720000080101000000000000000000000000000000000000100000000357686f0000100100000650757420696e000010020000055465726d7300001003000005557020746f0000100400000447657473000010050000044c65667400001400000010436f6c6c656374696f6e206167656e7400001402010000000000000000002386f26fc100000000140403000704000204000a0b0000140503000704000204000b0a0000180000000b53616c6573206167656e74000018020100000000000000000214e8348c4f00000000180403000704000c04000e0b0000180503000704000c04000f0a00001c0000000b53616c657320636f73747300001c01010000000000000fe1c215e8f838e0000000001c0303000304001200001c0403000904001004001314010200001c050300070400100400140a0000200000000442616e6b000020010100000000000054b40b1f852bda00000000002002010000000000000000011c37937e080000000020030300190400170100000000000000000de0b6b3a7640000040018090b000020040300090400150400191401020000200503000704001504001a0a00002400000009496e766573746f727300002401010000000000007f0e10af47c1c70000000000240201000000000000000002c68af0bb1400000000240303001904001d0100000000000000000de0b6b3a764000004001e090b0000240403000904001b04001f1401020000240503000704001b0400200a00002800000004437265770000280101000000000000130ee8e71790444000000000280303000304002300002804030009040021040024140102000028050300070400210400250a0000300000000650726f6669740000300403000304002600003400000009496e766573746f72730000340201000000000000000006f05b59d3b200000000340403000704002804002a0b000038000000084469726563746f7200003802010000000000000000016345785d8a00000000380403000704002804002d0b00003c0000000a4c656164206163746f7200003c0201000000000000000000b1a2bc2ec5000000003c040300440400280400300b010000000000000000000000000000000004002801000000000000d3c21bcecceda10000000a14020201000000000000000022b1c8c1227a0000080b090000400000000850726f6475636572000040040300120400280500030001002b002e00311400010a0000480000000850616964206f7574000048040300210500060001000b000f0014001a002000250500040001002b002e003100331400020016000b000c000f00100013001400150019001a001b001f002000210024002500260028002b002e003100330035"
+                              "bytes": "002f0000000000000e546865204c6f6e67204665727279000008000000084d6f6e657920696e0000080101000000000000000000000000000000000000100000000357686f0000100100000650757420696e000010020000055465726d7300001003000005557020746f0000100400000447657473000010050000044c65667400001400000010436f6c6c656374696f6e206167656e7400001402010000000000000000002386f26fc100000000140403000704000204000a0b0000140503000704000204000b0a0000180000000b53616c6573206167656e74000018020100000000000000000214e8348c4f00000000180403000704000c04000e0b0000180503000704000c04000f0a00001c0000000442616e6b00001c010100000000000054b40b1f852bda00000000001c02010000000000000000011c37937e08000000001c030300190400120100000000000000000de0b6b3a7640000040013090b00001c0403000904001004001414010200001c050300070400100400150a00002000000009496e766573746f727300002001010000000000007f0e10af47c1c70000000000200201000000000000000002c68af0bb140000000020030300190400180100000000000000000de0b6b3a7640000040019090b0000200403000904001604001a1401020000200503000704001604001b0a00002400000004437265770000240101000000000000130ee8e71790444000000000240303000304001e0000240403000904001c04001f1401020000240503000704001c0400200a00002c0000000650726f66697400002c0403000304002100003000000009496e766573746f72730000300201000000000000000006f05b59d3b20000000030040300070400230400250b000034000000084469726563746f7200003402010000000000000000016345785d8a0000000034040300070400230400280b0000380000000a4c656164206163746f720000380201000000000000000000b1a2bc2ec500000000380403004404002304002b0b010000000000000000000000000000000004002301000000000000d3c21bcecceda10000000a14020201000000000000000022b1c8c1227a0000080b0900003c0000000850726f647563657200003c04030012040023050003000100260029002c1400010a0012000b000c000f0010001400150016001a001b001c001f00200021002300260029002c002e"
                             }
                           },
                           {
@@ -1154,7 +1078,7 @@
                                         "symbol": "to"
                                       },
                                       "val": {
-                                        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAK3IM"
+                                        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4"
                                       }
                                     }
                                   ]
@@ -1174,7 +1098,7 @@
                                         "symbol": "to"
                                       },
                                       "val": {
-                                        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4"
+                                        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
                                       }
                                     }
                                   ]
@@ -1194,7 +1118,7 @@
                                         "symbol": "to"
                                       },
                                       "val": {
-                                        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
+                                        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARQG5"
                                       }
                                     }
                                   ]
@@ -1206,7 +1130,7 @@
                                         "symbol": "cell"
                                       },
                                       "val": {
-                                        "u32": 10244
+                                        "u32": 12292
                                       }
                                     },
                                     {
@@ -1214,7 +1138,7 @@
                                         "symbol": "to"
                                       },
                                       "val": {
-                                        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARQG5"
+                                        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
                                       }
                                     }
                                   ]
@@ -1234,7 +1158,7 @@
                                         "symbol": "to"
                                       },
                                       "val": {
-                                        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM"
+                                        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAATYON"
                                       }
                                     }
                                   ]
@@ -1254,26 +1178,6 @@
                                         "symbol": "to"
                                       },
                                       "val": {
-                                        "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAATYON"
-                                      }
-                                    }
-                                  ]
-                                },
-                                {
-                                  "map": [
-                                    {
-                                      "key": {
-                                        "symbol": "cell"
-                                      },
-                                      "val": {
-                                        "u32": 15364
-                                      }
-                                    },
-                                    {
-                                      "key": {
-                                        "symbol": "to"
-                                      },
-                                      "val": {
                                         "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVAX5"
                                       }
                                     }
@@ -1286,7 +1190,7 @@
                                         "symbol": "cell"
                                       },
                                       "val": {
-                                        "u32": 16388
+                                        "u32": 15364
                                       }
                                     },
                                     {
@@ -1459,7 +1363,7 @@
                       "symbol": "amount"
                     },
                     "val": {
-                      "i128": "5205000000000"
+                      "i128": "4455000000000"
                     }
                   },
                   {
@@ -1563,7 +1467,7 @@
                       "symbol": "amount"
                     },
                     "val": {
-                      "i128": "13237500000000"
+                      "i128": "13612500000000"
                     }
                   },
                   {
@@ -1667,7 +1571,7 @@
                       "symbol": "amount"
                     },
                     "val": {
-                      "i128": "1207500000000"
+                      "i128": "1282500000000"
                     }
                   },
                   {
@@ -1719,7 +1623,7 @@
                       "symbol": "amount"
                     },
                     "val": {
-                      "i128": "655625000000"
+                      "i128": "711875000000"
                     }
                   },
                   {
@@ -1771,7 +1675,7 @@
                       "symbol": "amount"
                     },
                     "val": {
-                      "i128": "4174375000000"
+                      "i128": "4418125000000"
                     }
                   },
                   {

@@ -109,16 +109,26 @@ function isContractCall(type: string): boolean {
 }
 
 /** Runs a contract call without sending it. */
-async function ask(contract: string, spec: Spec, method: string, args: object): Promise<unknown> {
+async function simulate(operation: xdr.Operation): Promise<xdr.ScVal> {
   const reader = new Account(StrKey.encodeEd25519PublicKey(new Uint8Array(32)), "0");
   const tx = new TransactionBuilder(reader, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
-    .addOperation(call(contract, spec, method, args))
+    .addOperation(operation)
     .setTimeout(60)
     .build();
   const simulation = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(simulation)) throw new Error(explain(simulation.error));
-  const value = spec.funcResToNative(method, simulation.result!.retval);
-  return unwrap(value);
+  return simulation.result!.retval;
+}
+
+async function ask(contract: string, method: string, args: object): Promise<unknown> {
+  const answer = await simulate(call(contract, sheetSpec, method, args));
+  return unwrap(sheetSpec.funcResToNative(method, answer));
+}
+
+/** Who may make more of an asset. */
+export async function adminOf(token: string): Promise<string> {
+  const admin = await simulate(Operation.invokeContractFunction({ contract: token, function: "admin", args: [] }));
+  return Address.fromScVal(admin).toString();
 }
 
 /** Contract functions that can fail return a `Result` object. */
@@ -176,11 +186,11 @@ export async function publish(
 }
 
 export async function readSheet(address: string): Promise<Book> {
-  return fromContract(await ask(address, sheetSpec, "sheet", {}));
+  return fromContract(await ask(address, "sheet", {}));
 }
 
 export async function readState(address: string): Promise<SheetState> {
-  const s = (await ask(address, sheetSpec, "state", {})) as any;
+  const s = (await ask(address, "state", {})) as any;
   return {
     token: String(s.token),
     decimals: s.decimals,
@@ -193,7 +203,7 @@ export async function readState(address: string): Promise<SheetState> {
 
 /** Every cell as the contract itself works it out. */
 export async function readValues(address: string, received: bigint): Promise<Map<Pos, unknown>> {
-  const values = (await ask(address, sheetSpec, "values", { received })) as [number, any][];
+  const values = (await ask(address, "values", { received })) as [number, any][];
   return new Map([...values].map(([at, v]) => [at, v.values?.[0]]));
 }
 

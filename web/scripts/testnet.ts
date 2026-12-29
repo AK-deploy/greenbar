@@ -43,27 +43,29 @@ async function upload(name: string): Promise<string> {
   return id;
 }
 const sheetHash = await upload("greenbar_sheet");
-const playHash = await upload("greenbar_play_money");
 
-const made = await chain.send(by, [
-  Operation.createCustomContract({
-    address: Address.fromString(by.address),
-    wasmHash: chain.fromHex(playHash),
-    constructorArgs: [Address.fromString(token).toScVal()],
-  }),
-]);
-const playMoney = Address.fromScVal(made.value!).toString();
-log("play money", made, playMoney);
-log(
-  "hand over the mint",
-  await chain.send(chain.keySigner(issuer), [
-    Operation.invokeContractFunction({
-      contract: token,
-      function: "set_admin",
-      args: [nativeToScVal(playMoney, { type: "address" })],
+/** The play-money contract holds the right to make dollars; only the first run hands it over. */
+const minter = await chain.adminOf(token);
+const playMoney = minter === issuer.publicKey() ? await openMint() : minter;
+
+async function openMint(): Promise<string> {
+  const playHash = await upload("greenbar_play_money");
+  const made = await chain.send(by, [
+    Operation.createCustomContract({
+      address: Address.fromString(by.address),
+      wasmHash: chain.fromHex(playHash),
+      constructorArgs: [Address.fromString(token).toScVal()],
     }),
-  ]),
-);
+  ]);
+  const contract = Address.fromScVal(made.value!).toString();
+  log("play money", made, contract);
+  const args = [nativeToScVal(contract, { type: "address" })];
+  const handed = await chain.send(chain.keySigner(issuer), [
+    Operation.invokeContractFunction({ contract: token, function: "set_admin", args }),
+  ]);
+  log("hand over the mint", handed);
+  return contract;
+}
 
 /** Opens accounts that can hold play dollars, all in one transaction. */
 const names = ["agent", "sales", "bank", "investors", "crew", "director", "actor", "producer"];
@@ -82,12 +84,12 @@ log(
 );
 
 const pays: [string, string][] = [
-  ["E6", "agent"], ["E7", "sales"], ["E8", "sales"], ["E9", "bank"], ["E10", "investors"],
-  ["E11", "crew"], ["E14", "investors"], ["E15", "director"], ["E16", "actor"], ["E17", "producer"],
+  ["E6", "agent"], ["E7", "sales"], ["E8", "bank"], ["E9", "investors"], ["E10", "crew"],
+  ["E13", "investors"], ["E14", "director"], ["E15", "actor"], ["E16", "producer"],
 ];
 const film: Book = {
   cells: readTsv(readFileSync(new URL("samples/film.tsv", root), "utf8")),
-  tabs: ["Waterfall"],
+  tabs: ["Sheet1"],
   moneyIn: fromA1("B3"),
   payouts: pays.map(([cell, who]) => ({ cell: fromA1(cell), to: people[who].publicKey() })),
   editors: new Map(),

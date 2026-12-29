@@ -13,10 +13,16 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/chivo": "^6.0.1",
+    "@fontsource-variable/chivo-mono": "^6.0.1",
+    "@preact/signals": "^2.12.0",
+    "@stellar/freighter-api": "^6.0.2",
     "@stellar/stellar-sdk": "^17.4.0",
+    "preact": "^11.3.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
     "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

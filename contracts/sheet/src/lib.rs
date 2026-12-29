@@ -96,22 +96,26 @@ impl GreenbarSheet {
         let balance = token.balance(&here);
         let received = balance + total(&paid);
 
-        let mut due = Map::new(&env);
-        for (to, owed) in Self::owed(&env, &terms, &Self::inputs(&env), received)?.iter() {
-            let rest = owed - paid.get(to.clone()).unwrap_or(0);
-            if rest > 0 {
-                due.set(to, rest);
-            }
-        }
-        if total(&due) > balance {
+        let owed = Self::owed(&env, &terms, &Self::inputs(&env), received)?;
+        if owed.values().iter().filter(|n| *n > 0).sum::<i128>() > received {
             return Err(Error::PaysTooMuch);
         }
 
+        // Someone whose share has fallen keeps what they had, which can leave the
+        // till short. The sheet's own order then decides who is paid first, and
+        // later money makes up the rest.
+        let mut left = balance;
         let mut sent = Map::new(&env);
-        for (to, amount) in due.iter() {
+        for to in terms.payouts.iter().map(|line| line.to) {
+            let had = paid.get(to.clone()).unwrap_or(0);
+            let amount = (owed.get(to.clone()).unwrap_or(0) - had).min(left);
+            if amount <= 0 || sent.contains_key(to.clone()) {
+                continue;
+            }
             // One closed account must not hold up everybody else's money.
             if let Ok(Ok(())) = token.try_transfer(&here, &to, &amount) {
-                paid.set(to.clone(), paid.get(to.clone()).unwrap_or(0) + amount);
+                left -= amount;
+                paid.set(to.clone(), had + amount);
                 sent.set(to.clone(), amount);
                 Paid { to, amount }.publish(&env);
             } else {
