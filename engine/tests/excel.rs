@@ -70,11 +70,15 @@ answers! { kinds:
     "=\"3\"*2" => "6", "=\"a\"=\"A\"" => "TRUE", "=\"b\">\"a\"" => "TRUE", "=\"a\">99" => "TRUE",
     "=TRUE>\"zz\"" => "TRUE", "=Q50=0" => "TRUE", "=Q50=\"\"" => "TRUE", "=1<>2" => "TRUE",
     "=\"say \"\"hi\"\"\"" => "say \"hi\"", "=E5" => "#DIV/0!", "=B2:B3+1" => "#VALUE!",
+    "=#N/A" => "#N/A", "=IFERROR(#DIV/0!,1)" => "1", "=ISBLANK(Q50)" => "TRUE", "=ISBLANK(A1)" => "FALSE",
+    "=ISNUMBER(B2)" => "TRUE", "=ISNUMBER(E2)" => "FALSE", "=ISTEXT(E2)" => "TRUE", "=ISERROR(E5)" => "TRUE",
+    "=ISNA(E5)" => "FALSE", "=IFNA(E5,1)" => "#DIV/0!", "=IFNA(#N/A,1)" => "1",
 }
 
 answers! { totals:
     "=SUM(B2:B5)" => "26000", "=SUM(A1:C5)" => "26000.4", "=SUM(1,\"2\",TRUE)" => "4",
-    "=SUM(E2:E3)" => "0", "=SUM(E1:E5)" => "#DIV/0!", "=MIN(B2:B5,3)" => "0", "=MAX(B:B)" => "20000",
+    "=SUM(E2:E3)" => "0", "=SUM(A1,E2,E3,5)" => "5", "=COUNT(E2,E3)" => "0", "=AND(A1,TRUE)" => "TRUE",
+    "=SUM(A1+1)" => "#VALUE!", "=SUM(E1:E5)" => "#DIV/0!", "=MIN(B2:B5,3)" => "0", "=MAX(B:B)" => "20000",
     "=AVERAGE(B2:B5)" => "6500", "=AVERAGE(Q1:Q9)" => "#DIV/0!", "=MEDIAN(B2:B5)" => "3000",
     "=MEDIAN(5,1,3)" => "3", "=PRODUCT(2,3,4)" => "24", "=PRODUCT(Q1:Q3)" => "0",
     "=COUNT(A1:C5)" => "8", "=COUNTA(A1:C5)" => "15", "=COUNT(1,\"2\",\"x\")" => "2",
@@ -91,6 +95,33 @@ answers! { conditions:
     "=IFERROR(1/0,9)" => "9", "=IFERROR(4,9)" => "4", "=AND(TRUE,1,B3>0)" => "TRUE",
     "=OR(FALSE,0)" => "FALSE", "=NOT(0)" => "TRUE", "=CHOOSE(2,10,20,30)" => "20",
     "=CHOOSE(4,10,20,30)" => "#VALUE!", "=AND(A2:A5)" => "#VALUE!",
+}
+
+answers! { many_conditions:
+    "=SUMIFS(B2:B5,B2:B5,\">0\",A2:A5,\"<>Top\")" => "6000", "=COUNTIFS(B2:B5,\">0\",C2:C5,\"<0.15\")" => "2",
+    "=AVERAGEIF(B2:B5,\">0\")" => "8666.666666667", "=AVERAGEIFS(C2:C5,B2:B5,\">=5000\")" => "0.135",
+    "=AVERAGEIF(B2:B5,\"<0\")" => "#DIV/0!", "=MAXIFS(B2:B5,C2:C5,\"<10%\")" => "1000",
+    "=MINIFS(B2:B5,B2:B5,\">0\")" => "1000", "=MAXIFS(B2:B5,B2:B5,\"<0\")" => "0",
+    "=SUMIFS(B2:B5,A2:A4,\"Low\")" => "#VALUE!", "=COUNTIF(B2:B5,Q50)" => "1",
+    "=SUM(SUMIFS(B2:B5,A2:A5,{\"Low\",\"Mid\",\"Top\"}))" => "21000",
+    "=RANK(5000,B2:B5)" => "2", "=RANK(5000,B2:B5,1)" => "3", "=RANK(7,B2:B5)" => "#N/A",
+    "=SWITCH(2,1,10,2,20)" => "20", "=SWITCH(9,1,10,5)" => "5", "=SWITCH(9,1,10)" => "#N/A",
+}
+
+answers! { arrays:
+    "=SUMPRODUCT((A2:A5=\"Mid\")*B2:B5)" => "1000", "=SUMPRODUCT((B2:B5>0)*(C2:C5<0.13)*B2:B5)" => "6000",
+    "=SUMPRODUCT(--(B2:B5>0))" => "3", "=SUM(B2:B5*C2:C5)" => "3680", "=SUM(B2:C5*{1,0})" => "26000",
+    "=SUMPRODUCT(1/COUNTIF(A2:A5,A2:A5))" => "4", "=SUM(IF(B2:B5>900,1,0))" => "3",
+    "=LOOKUP(7000,{0,1000,5000},{0.05,0.08,0.12})" => "0.12", "=SUM({1,2;3,4})" => "10",
+    "=INDEX({1,2;3,-4},2,2)" => "-4", "=SUM(INDEX(B2:C5,0,1))" => "26000", "=SUM(INDEX(B2:C5,2,0))" => "1000.08",
+    "=MAX(ABS(E1:E1))" => "7.5", "=SUM(B2:B5+B2:B3)" => "#N/A", "=SUMPRODUCT(MATCH({1000,5000},B2:B5,0))" => "5",
+    // Marginal commission: 5% to 1,000, 8% to 5,000, 12% above, on 7,000.
+    "=SUMPRODUCT((7000>{0,1000,5000})*(7000-{0,1000,5000})*{0.05,0.03,0.04})" => "610",
+}
+
+answers! { places:
+    "=ROW()" => "99", "=ROW(B7)" => "7", "=COLUMN(C1)" => "3", "=ROWS(A1:B5)" => "5", "=COLUMNS(A:C)" => "3",
+    "=ROW(Sheet1!B7)" => "7", "=ROW('Sheet1'!B7)" => "7", "=ROWS(A:A)" => "1048576",
 }
 
 answers! { rounding:
@@ -120,8 +151,14 @@ answers! { lookups:
     "=XLOOKUP(\"Top\",A2:A5,C2:C5)" => "0.15", "=XLOOKUP(\"no\",A2:A5,C2:C5,-1)" => "-1",
     "=XLOOKUP(1500,B2:B5,C2:C5,0,-1)" => "0.08", "=XLOOKUP(1500,B2:B5,C2:C5,0,1)" => "0.12",
     "=_xlfn.XLOOKUP(\"Low\",A2:A5,B2:B5)" => "0",
-    "=LOOKUP(20000,B2:B5,C2:C5)" => "0.15", "=MATCH(1000,B2:B5,0)" => "2",
+    "=LOOKUP(20000,B2:B5,C2:C5)" => "0.15",
+    "=VLOOKUP(7000,B2:C5,2,)" => "#N/A", "=MATCH(7000,B2:B5,)" => "#N/A", "=XLOOKUP(1,B2:B5,C2:C5,)" => "#N/A",
+    "=XLOOKUP(\"*\",A2:A5,B2:B5)" => "#N/A", "=XLOOKUP(1000,B2:B5,A2:A5,,0,-1)" => "Mid", "=MATCH(1000,B2:B5,0)" => "2",
     "=MATCH(4999,B2:B5)" => "2", "=MATCH(\"x\",A2:A5,0)" => "#N/A",
+    "=MATCH(5,{1,9,3})" => "#N/A", "=MATCH(9,{1,9,3})" => "#N/A", "=MATCH(9.9E+307,{1,9,3})" => "3",
+    "=LOOKUP(2,1/(A2:A5<>\"Top\")/C2:C5,B2:B5)" => "#N/A", "=LOOKUP(2,1/(C2:C5<0.1),B2:B5)" => "1000",
+    "=VLOOKUP(Q50,Q1:R9,2,0)" => "#N/A", "=MATCH(Q50,B2:B5,0)" => "1", "=MATCH(5,{9,5,1},-1)" => "2", "=MATCH(6,{9,5,1},-1)" => "1",
+    "=MATCH(5,{1,5,5,7})" => "3", "=MATCH(5,{1,5,5,7},0)" => "2", "=XLOOKUP(5,{1,9,3},{10,20,30},,-1)" => "30",
     "=INDEX(B2:C5,3,2)" => "0.12", "=INDEX(B2:B5,2)" => "1000", "=INDEX(B2:C5,9,1)" => "#REF!",
     "=INDEX(C2:C5,MATCH(6000,B2:B5,1))" => "0.12",
 }
@@ -132,13 +169,17 @@ answers! { dates:
     "=EOMONTH(E4,0)" => "46053", "=DAYS(E4,DATE(2025,12,31))" => "31",
     "=DATEDIF(DATE(2024,2,29),E4,\"Y\")" => "1", "=DATEDIF(DATE(2024,2,29),E4,\"M\")" => "23",
     "=DATEDIF(E4,DATE(2020,1,1),\"D\")" => "#NUM!", "=TODAY()" => "46385",
-    "=NOW()>TODAY()" => "TRUE", "=YEAR(-1)" => "#NUM!",
+    "=NOW()>TODAY()" => "TRUE",
+    "=WEEKDAY(DATE(2026,12,30))" => "4", "=WEEKDAY(DATE(2026,12,30),2)" => "3", "=WEEKDAY(DATE(2026,12,30),16)" => "5",
+    "=WEEKDAY(DATE(2026,12,30),17)" => "4", "=WEEKDAY(DATE(2026,12,30),3)" => "2", "=WEEKDAY(DATE(2026,12,27),2)" => "7", "=YEAR(-1)" => "#NUM!",
+    "=DATE(1900,1,1)" => "1", "=MONTH(TRUE)" => "1", "=DAY(59)" => "28", "=DAY(60)" => "29", "=MONTH(61)" => "3",
+    "=DATE(1900,3,1)" => "61", "=DAY(0)" => "0", "=DATE(2025,1,1)" => "45658",
 }
 
 #[test]
 fn refuses_what_it_cannot_do() {
     let syntax = |f: &str| assert!(matches!(try_eval(f), Err(Problem::Syntax(_))), "{f}");
-    for f in ["=", "=1+", "=(1", "=1)", "=\"a", "=\"a\"&\"b\"", "={1,2}", "=A2:", "=A", "=FOO", "=A0"] {
+    for f in ["=", "=1+", "=(1", "=1)", "=\"a", "=\"a\"&\"b\"", "={1,A1}", "={1,2;3}", "={1,2", "=ROW(A1:A2)", "=#REF!+1", "=#OOPS", "=A2:", "=A", "=FOO", "=A0"] {
         syntax(f);
     }
     assert_eq!(try_eval("=RAND()"), Err(Problem::UnknownFunction("RAND".into())));

@@ -1,5 +1,10 @@
-//! Excel's calendar: a date is the number of days since 30 December 1899.
+//! Excel's calendar: a date is a count of days, with 45658 for 1 January 2025.
+//!
+//! Excel believes 1900 had a 29 February. Day 1 is therefore 1 January 1900, and
+//! the first 59 days sit one place off; both conversions below know it.
 
+/// 1 March 1900, the first day after the one that never was.
+const AFTER_THE_GAP: i64 = 61;
 /// 1 January 1970 in Excel's day count.
 const UNIX_EPOCH: i64 = 25_569;
 const SECONDS_PER_DAY: i128 = 86_400;
@@ -19,11 +24,17 @@ pub fn from_civil(year: i64, month: i64, day: i64) -> i64 {
     let yoe = y - era * 400;
     let doy = (153 * ((month + 9) % 12) + 2) / 5;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468 + UNIX_EPOCH + day - 1
+    let serial = era * 146_097 + doe - 719_468 + UNIX_EPOCH + day - 1;
+    serial - (serial < AFTER_THE_GAP) as i64
 }
 
 /// `(year, month, day)` of a day number.
 pub fn to_civil(serial: i64) -> (i64, i64, i64) {
+    let serial = match serial {
+        0 => return (1900, 1, 0),
+        60 => return (1900, 2, 29),
+        s => s + (s < AFTER_THE_GAP) as i64,
+    };
     let z = serial - UNIX_EPOCH + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);

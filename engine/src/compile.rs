@@ -3,6 +3,7 @@
 
 use crate::cell::{self, Pos};
 use crate::func::Func;
+use crate::value::Fault;
 use crate::{date, num};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -41,6 +42,8 @@ pub(crate) mod op {
     pub const GT: u8 = 18;
     pub const GE: u8 = 19;
     pub const CALL: u8 = 20;
+    pub const FAULT: u8 = 21;
+    pub const ARRAY: u8 = 22;
 }
 
 pub(crate) mod kind {
@@ -200,7 +203,7 @@ pub fn compile(cells: &[(Pos, &str)], sheets: &[&str]) -> Result<Vec<u8>, Compil
                     src: source,
                     i: 0,
                     depth: 0,
-                    sheet: cell::split(*at).0,
+                    at: *at,
                     grid: &grid,
                     code: Vec::new(),
                     needs: Vec::new(),
@@ -296,13 +299,15 @@ impl<'a> Grid<'a> {
             .map_or(EMPTY_SLOT, |i| i as u16)
     }
 
-    /// The last filled row and column of a sheet, to bound `A:A`.
-    fn extent(&self, sheet: u32) -> (u32, u32) {
+    /// The last filled row of a sheet, to bound `A:A`.
+    fn last_row(&self, sheet: u32) -> u32 {
         self.positions
             .iter()
             .map(|p| cell::split(*p))
             .filter(|(s, _, _)| *s == sheet)
-            .fold((0, 0), |(r, c), (_, row, col)| (r.max(row), c.max(col)))
+            .map(|(_, row, _)| row)
+            .max()
+            .unwrap_or(0)
     }
 }
 
@@ -310,10 +315,20 @@ struct Parser<'a> {
     src: &'a str,
     i: usize,
     depth: usize,
-    sheet: u32,
+    /// The cell the formula sits in.
+    at: Pos,
     grid: &'a Grid<'a>,
     code: Vec<u8>,
     needs: Vec<u16>,
+}
+
+/// A rectangle of cells; both ends are included.
+struct Area {
+    tab: u32,
+    rows: (u32, u32),
+    cols: (u32, u32),
+    /// Written as whole columns, `A:C`.
+    whole: bool,
 }
 
 enum Ref {
@@ -351,7 +366,6 @@ impl<'a> Parser<'a> {
     fn unexpected(&self, c: char) -> Problem {
         match c {
             '&' => Problem::Syntax("joining text with & is not supported".to_string()),
-            '{' => Problem::Syntax("array constants are not supported".to_string()),
             _ => Problem::Syntax(format!("unexpected {c}")),
         }
     }
@@ -393,18 +407,17 @@ impl<'a> Parser<'a> {
 
     /// Excel binds a leading minus tighter than `^`: `-2^2` is 4.
     fn unary(&mut self) -> Result<(), Problem> {
-        let mut negative = false;
+        // Every minus runs: people write `--` to turn TRUE into 1.
+        let mut minuses = 0;
         loop {
             if self.eat('-') {
-                negative = !negative;
+                minuses += 1;
             } else if !self.eat('+') {
                 break;
             }
         }
         self.primary()?;
-        if negative {
-            self.code.push(op::NEG);
-        }
+        self.code.extend((0..minuses).map(|_| op::NEG));
         while self.eat('%') {
             self.code.push(op::PERCENT);
         }
@@ -423,8 +436,13 @@ impl<'a> Parser<'a> {
                 self.close()
             }
             '"' => self.string(),
+            '{' => self.array(),
+            '#' => self.fault(),
             '0'..='9' | '.' => self.number(),
-            '\'' => self.quoted_sheet(),
+            '\'' => {
+                let tab = self.quoted_tab()?;
+                self.reference_on(tab)
+            }
             c if c.is_alphabetic() || c == '_' || c == '$' => self.name(),
             c => Err(self.unexpected(c)),
         }
@@ -474,21 +492,109 @@ impl<'a> Parser<'a> {
             }
         }
         let text = &self.src[start..self.i];
+        // 9.99E+307 is how people write "beyond every number", so it stays that.
         let n = num::parse(text)
+            .or_else(|| text.contains(['e', 'E']).then_some(i128::MAX))
             .ok_or_else(|| Problem::Syntax(format!("{text} is not a number this engine can hold")))?;
         self.code.push(op::NUM);
         self.code.extend_from_slice(&n.to_be_bytes());
         Ok(())
     }
 
-    fn quoted_sheet(&mut self) -> Result<(), Problem> {
+    /// `#N/A` and its kin. `#REF!` is what Excel leaves behind when a cell a
+    /// formula needs is deleted, so a formula holding one is broken.
+    fn fault(&mut self) -> Result<(), Problem> {
+        let rest = &self.src[self.i..];
+        let fault = Fault::ALL
+            .iter()
+            .find(|f| rest.starts_with(f.label()))
+            .ok_or_else(|| self.unexpected('#'))?;
+        if *fault == Fault::Ref {
+            return Err(Problem::Syntax("points at a deleted cell".to_string()));
+        }
+        self.i += fault.label().len();
+        self.code.extend_from_slice(&[op::FAULT, *fault as u8]);
+        Ok(())
+    }
+
+    /// `{1,2;3,4}`: commas between columns, semicolons between rows.
+    fn array(&mut self) -> Result<(), Problem> {
+        self.i += 1;
+        self.code.push(op::ARRAY);
+        let shape = self.code.len();
+        self.code.extend_from_slice(&[0; 4]);
+        let (mut rows, mut cols, mut in_row) = (1u16, 0u16, 0u16);
+        loop {
+            self.element()?;
+            in_row += 1;
+            let ends_row = !self.eat(',');
+            if ends_row && rows == 1 {
+                cols = in_row;
+            }
+            if ends_row && in_row != cols {
+                return Err(Problem::Syntax("uneven rows in { }".to_string()));
+            }
+            if ends_row && self.eat(';') {
+                (rows, in_row) = (rows + 1, 0);
+            } else if ends_row {
+                break;
+            }
+        }
+        if !self.eat('}') {
+            return Err(Problem::Syntax("missing }".to_string()));
+        }
+        self.code[shape..shape + 2].copy_from_slice(&rows.to_be_bytes());
+        self.code[shape + 2..shape + 4].copy_from_slice(&cols.to_be_bytes());
+        Ok(())
+    }
+
+    fn element(&mut self) -> Result<(), Problem> {
+        let negative = self.eat('-');
+        self.space();
+        match self.peek() {
+            Some('"') if !negative => self.string(),
+            Some('0'..='9' | '.') => {
+                let at = self.code.len() + 1;
+                self.number()?;
+                if negative {
+                    let n: [u8; 16] = self.code[at..].try_into().unwrap_or_default();
+                    let n = -i128::from_be_bytes(n);
+                    self.code[at..].copy_from_slice(&n.to_be_bytes());
+                }
+                Ok(())
+            }
+            _ => match self.word() {
+                w if !negative && w.eq_ignore_ascii_case("true") => {
+                    self.code.extend_from_slice(&[op::BOOL, 1]);
+                    Ok(())
+                }
+                w if !negative && w.eq_ignore_ascii_case("false") => {
+                    self.code.extend_from_slice(&[op::BOOL, 0]);
+                    Ok(())
+                }
+                _ => Err(Problem::Syntax("only plain values go in { }".to_string())),
+            },
+        }
+    }
+
+    /// The tab named by `'Box office'!`, just past its opening quote.
+    fn quoted_tab(&mut self) -> Result<u32, Problem> {
         let rest = &self.src[self.i + 1..];
         let end = rest
             .find("'!")
             .ok_or_else(|| Problem::Syntax("missing closing quote".to_string()))?;
         let name = rest[..end].replace("''", "'");
         self.i += end + 3;
-        self.reference_in(&name)
+        self.tab(&name)
+    }
+
+    fn tab(&self, name: &str) -> Result<u32, Problem> {
+        self.grid
+            .sheets
+            .iter()
+            .position(|s| s.eq_ignore_ascii_case(name))
+            .map(|i| i as u32)
+            .ok_or_else(|| Problem::UnknownSheet(name.to_string()))
     }
 
     fn word(&mut self) -> &'a str {
@@ -509,7 +615,8 @@ impl<'a> Parser<'a> {
             }
             Some('!') => {
                 self.i += 1;
-                self.reference_in(word)
+                let tab = self.tab(word)?;
+                self.reference_on(tab)
             }
             _ if word.eq_ignore_ascii_case("true") => {
                 self.code.extend_from_slice(&[op::BOOL, 1]);
@@ -519,7 +626,10 @@ impl<'a> Parser<'a> {
                 self.code.extend_from_slice(&[op::BOOL, 0]);
                 Ok(())
             }
-            _ => self.reference(word, self.sheet),
+            _ => {
+                let area = self.area(word, cell::split(self.at).0)?;
+                self.emit(area)
+            }
         }
     }
 
@@ -528,6 +638,9 @@ impl<'a> Parser<'a> {
         let name = name.strip_prefix("_xlfn.").unwrap_or(name);
         let func = Func::from_name(name)
             .ok_or_else(|| Problem::UnknownFunction(name.to_ascii_uppercase()))?;
+        if matches!(func, Func::Row | Func::Column | Func::Rows | Func::Columns) {
+            return self.measure(func);
+        }
         let mut count = 0usize;
         if !self.eat(')') {
             loop {
@@ -552,15 +665,59 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    fn reference_in(&mut self, sheet: &str) -> Result<(), Problem> {
-        let index = self
-            .grid
-            .sheets
-            .iter()
-            .position(|s| s.eq_ignore_ascii_case(sheet))
-            .ok_or_else(|| Problem::UnknownSheet(sheet.to_string()))?;
+    /// `ROW`, `COLUMN`, `ROWS` and `COLUMNS` ask where cells are, not what they
+    /// hold, so the answer is known now.
+    fn measure(&mut self, func: Func) -> Result<(), Problem> {
+        self.space();
+        let area = match self.peek() {
+            Some(')') if func.accepts(0) => {
+                let (tab, row, col) = cell::split(self.at);
+                Area {
+                    tab,
+                    rows: (row, row),
+                    cols: (col, col),
+                    whole: false,
+                }
+            }
+            Some('\'') => {
+                let tab = self.quoted_tab()?;
+                let word = self.word();
+                self.area(word, tab)?
+            }
+            _ => {
+                let word = self.word();
+                if self.peek() == Some('!') {
+                    self.i += 1;
+                    let tab = self.tab(word)?;
+                    let word = self.word();
+                    self.area(word, tab)?
+                } else {
+                    self.area(word, cell::split(self.at).0)?
+                }
+            }
+        };
+        self.close()?;
+        let (height, width) = (area.rows.1 - area.rows.0 + 1, area.cols.1 - area.cols.0 + 1);
+        let n = match func {
+            Func::Rows if area.whole => 1_048_576,
+            Func::Rows => height,
+            Func::Columns => width,
+            _ if height * width > 1 => {
+                return Err(Problem::Syntax(format!("{} needs one cell", func.name())))
+            }
+            Func::Row => area.rows.0 + 1,
+            _ => area.cols.0 + 1,
+        };
+        self.code.push(op::NUM);
+        self.code
+            .extend_from_slice(&num::from_int(n as i64).to_be_bytes());
+        Ok(())
+    }
+
+    fn reference_on(&mut self, tab: u32) -> Result<(), Problem> {
         let word = self.word();
-        self.reference(word, index as u32)
+        let area = self.area(word, tab)?;
+        self.emit(area)
     }
 
     fn read_ref(word: &str) -> Option<Ref> {
@@ -570,55 +727,58 @@ impl<'a> Parser<'a> {
             .or_else(|| cell::parse_col(&plain).map(Ref::Col))
     }
 
-    fn reference(&mut self, word: &str, sheet: u32) -> Result<(), Problem> {
-        let unknown = || Problem::Syntax(format!("{word} is not a cell"));
-        let first = Self::read_ref(word).ok_or_else(unknown)?;
+    /// Reads the rest of `B2`, `B2:C9` or `B:C`, whose first word is `word`.
+    fn area(&mut self, word: &str, tab: u32) -> Result<Area, Problem> {
+        let unknown = |w: &str| Problem::Syntax(format!("{w} is not a cell"));
+        let first = Self::read_ref(word).ok_or_else(|| unknown(word))?;
         if self.peek() != Some(':') {
             let Ref::Cell(row, col) = first else {
-                return Err(unknown());
+                return Err(unknown(word));
             };
-            let slot = self
-                .grid
-                .slot(cell::pos(sheet, row, col).ok_or_else(unknown)?);
-            self.code.push(op::CELL);
-            push_u16(&mut self.code, slot);
-            self.need(slot);
-            return Ok(());
+            return Ok(Area {
+                tab,
+                rows: (row, row),
+                cols: (col, col),
+                whole: false,
+            });
         }
         self.i += 1;
         let other = self.word();
-        let last = Self::read_ref(other)
-            .ok_or_else(|| Problem::Syntax(format!("{other} is not a cell")))?;
-        let (max_row, _) = self.grid.extent(sheet);
-        let ((r1, c1), (r2, c2)) = match (first, last) {
-            (Ref::Cell(r1, c1), Ref::Cell(r2, c2)) => ((r1, c1), (r2, c2)),
-            (Ref::Col(c1), Ref::Col(c2)) => ((0, c1), (max_row, c2)),
+        let last = Self::read_ref(other).ok_or_else(|| unknown(other))?;
+        let ((r1, c1), (r2, c2), whole) = match (first, last) {
+            (Ref::Cell(r1, c1), Ref::Cell(r2, c2)) => ((r1, c1), (r2, c2), false),
+            (Ref::Col(c1), Ref::Col(c2)) => ((0, c1), (self.grid.last_row(tab), c2), true),
             _ => return Err(Problem::Syntax(format!("{word}:{other} is not a range"))),
         };
-        let (r1, r2) = (r1.min(r2), r1.max(r2));
-        let (c1, c2) = (c1.min(c2), c1.max(c2));
-        let (rows, cols) = (r2 - r1 + 1, c2 - c1 + 1);
-        if rows as usize * cols as usize > MAX_RANGE {
+        Ok(Area {
+            tab,
+            rows: (r1.min(r2), r1.max(r2)),
+            cols: (c1.min(c2), c1.max(c2)),
+            whole,
+        })
+    }
+
+    fn emit(&mut self, area: Area) -> Result<(), Problem> {
+        let (height, width) = (area.rows.1 - area.rows.0 + 1, area.cols.1 - area.cols.0 + 1);
+        if height as usize * width as usize > MAX_RANGE {
             return Err(Problem::RangeTooLarge);
         }
-        self.code.push(op::RANGE);
-        push_u16(&mut self.code, rows as u16);
-        push_u16(&mut self.code, cols as u16);
-        for row in r1..=r2 {
-            for col in c1..=c2 {
-                let slot = self
-                    .grid
-                    .slot(cell::pos(sheet, row, col).ok_or_else(unknown)?);
+        if height * width == 1 {
+            self.code.push(op::CELL);
+        } else {
+            self.code.push(op::RANGE);
+            push_u16(&mut self.code, height as u16);
+            push_u16(&mut self.code, width as u16);
+        }
+        for row in area.rows.0..=area.rows.1 {
+            for col in area.cols.0..=area.cols.1 {
+                let slot = cell::pos(area.tab, row, col).map_or(EMPTY_SLOT, |p| self.grid.slot(p));
                 push_u16(&mut self.code, slot);
-                self.need(slot);
+                if slot != EMPTY_SLOT && !self.needs.contains(&slot) {
+                    self.needs.push(slot);
+                }
             }
         }
         Ok(())
-    }
-
-    fn need(&mut self, slot: u16) {
-        if slot != EMPTY_SLOT && !self.needs.contains(&slot) {
-            self.needs.push(slot);
-        }
     }
 }

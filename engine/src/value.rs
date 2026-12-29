@@ -16,6 +16,14 @@ pub enum Fault {
 }
 
 impl Fault {
+    pub const ALL: [Fault; 5] = [
+        Fault::Div0,
+        Fault::Value,
+        Fault::Ref,
+        Fault::Num,
+        Fault::NA,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             Fault::Div0 => "#DIV/0!",

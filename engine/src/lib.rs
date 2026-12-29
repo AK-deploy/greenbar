@@ -9,6 +9,7 @@
 
 extern crate alloc;
 
+mod call;
 pub mod cell;
 mod compile;
 pub mod date;
@@ -16,6 +17,7 @@ mod eval;
 mod func;
 mod lookup;
 pub mod num;
+mod operand;
 mod value;
 
 pub use compile::{compile, read_literal, CompileError, Literal, Problem, MAX_CELLS, MAX_TEXT};
